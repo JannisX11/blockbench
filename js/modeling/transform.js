@@ -599,6 +599,8 @@ export function getSpatialInterval(event = 0) {
 export function getRotationInterval(event) {
 	if (Format.rotation_snap) {
 		return 22.5;
+	} else if (!Project.snap_increment_enabled) {
+		return 0.00001;
 	} else if ((event.shiftKey || Pressing.overrides.shift) && (event.ctrlOrCmd || Pressing.overrides.ctrl)) {
 		return 0.25;
 	} else if (event.shiftKey || Pressing.overrides.shift) {

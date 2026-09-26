@@ -221,6 +221,14 @@ BARS.defineActions(() => {
 			Undo.finishEdit('Change marker color')
 		}
 	})
+	new Toggle('snap_increment', {
+		icon: 'grid_goldenratio',
+		category: 'edit',
+		modes: ['edit', 'display', 'animate', 'pose'],
+		onChange() {
+			Project.snap_increment_enabled = this.value;
+		}
+	});
 
 //File
 	new Action('new_window', {
@@ -319,6 +327,7 @@ declare global {
 		swap_tools: Action
 		set_element_marker_color: Action
 		randomize_marker_colors: Action
+		snap_increment: Toggle
 		new_window: Action
 		open_model_folder: Action
 		reload: Action
