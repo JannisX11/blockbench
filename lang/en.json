@@ -2393,6 +2393,8 @@
 	"action.view_built_in_variables": "View Built-in Variables",
 	"action.view_built_in_variables.desc": "Display the list of variables and their values that Blockbench automatically provides for animation preview",
 
+	"action.snap_increment": "Increment Snap",
+
 	"timeline.rotation": "Rotation",
 	"timeline.position": "Position",
 	"timeline.scale": "Scale",
