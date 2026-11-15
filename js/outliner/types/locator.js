@@ -1,3 +1,4 @@
+import { getMarkerSpriteScale, keepMarkerSpriteScreenSize } from "../../preview/marker_sprite";
 
 export class Locator extends OutlinerElement {
 	constructor(data, uuid) {
@@ -103,6 +104,7 @@ OutlinerElement.registerType(Locator, 'locator');
 
 const map = new THREE.TextureLoader().load( 'assets/locator.png' );
 map.magFilter = map.minFilter = THREE.NearestFilter;
+const LOCATOR_ICON_SIZE = 0.4;
 
 new NodePreviewController(Locator, {
 	setup(element) {
@@ -120,6 +122,7 @@ new NodePreviewController(Locator, {
 			sizeAttenuation: false
 		});
 		let sprite = new THREE.Sprite(material);
+		keepMarkerSpriteScreenSize(sprite, LOCATOR_ICON_SIZE);
 		sprite.name = element.uuid;
 		sprite.type = element.type;
 		sprite.isElement = true;
@@ -146,8 +149,8 @@ new NodePreviewController(Locator, {
 		this.dispatchEvent('update_selection', {element});
 	},
 	updateWindowSize(element) {
-		let size = 0.4 * Preview.selected.camera.fov / Preview.selected.height;
-		element.mesh.sprite.scale.set(size, size, size);
+		let size = getMarkerSpriteScale(Preview.selected.camera, Preview.selected.height, LOCATOR_ICON_SIZE);
+		if (size) element.mesh.sprite.scale.set(size, size, size);
 	}
 })
 
