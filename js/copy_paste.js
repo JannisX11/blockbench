@@ -431,6 +431,7 @@ export const Clipbench = {
 		}
 	
 		if (isApp) {
+			// TODO: Upgrade Clipboard API usage: https://www.electronjs.org/blog/electron-44-0
 			var image = clipboard.readImage().toDataURL();
 			loadFromDataUrl(image);
 		} else {

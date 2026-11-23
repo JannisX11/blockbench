@@ -172,7 +172,6 @@ function createWindow(second_instance, options = {}) {
 		win.setMenu(null);
 	}
 	
-	if (options.maximize !== false) win.maximize()
 
 	let index_path = path.join(__dirname, './../index.html')
 	let url_path = url.format({
@@ -182,6 +181,7 @@ function createWindow(second_instance, options = {}) {
 	});
 	win.loadURL(url_path).finally(() => {
 		win.show();
+		if (options.maximize !== false) win.maximize();
 	});
 	win.on('closed', () => {
 		win = null;
