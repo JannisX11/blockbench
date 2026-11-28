@@ -318,7 +318,6 @@ format.new = function() {
 	skin_dialog.show();
 	return true;
 }
-skin_presets;
 
 
 function setDefaultPose(pose_id: string) {
