@@ -318,7 +318,6 @@ format.new = function() {
 	skin_dialog.show();
 	return true;
 }
-skin_presets;
 
 
 function setDefaultPose(pose_id: string) {
@@ -5356,6 +5355,197 @@ skin_presets.frog = {
 				"cubes": [
 					{"origin": [-5.5, 0, 2], "size": [3, 3, 4], "uv": [0, 25]},
 					{"origin": [-9.5, -0.01, 0], "size": [8, 0, 8], "uv": [18, 32], "layer": true}
+				]
+			}
+		]
+	}`
+};
+skin_presets.frostbite = {
+	display_name: 'Frostbite',
+	model: `{
+		"name": "frostbite",
+		"texturewidth": 64,
+		"textureheight": 64,
+		"external_textures": ["entity/frostbite/frostbite.png"],
+		"eyes": [
+			[9, 12],
+			[13, 12]
+		],
+		"bones": [
+			{
+				"name": "body",
+				"pivot": [0, 24, 0],
+				"cubes": [
+					{"origin": [-4, 12, -2], "size": [8, 12, 4], "uv": [16, 16]}
+				]
+			},
+			{
+				"name": "jacket",
+				"parent": "body",
+				"pivot": [0, 24, 0],
+				"cubes": [
+					{"origin": [-4, 12, -2], "size": [8, 12, 4], "inflate": 0.25, "uv": [16, 32]}
+				]
+			},
+			{
+				"name": "head",
+				"parent": "body",
+				"pivot": [0, 24, 0],
+				"cubes": [
+					{"origin": [-4, 24, -4], "size": [8, 8, 8], "uv": [0, 0]}
+				]
+			},
+			{
+				"name": "hat",
+				"parent": "head",
+				"pivot": [0, 24, 0],
+				"cubes": [
+					{"origin": [-4, 24, -4], "size": [8, 8, 8], "inflate": 1, "uv": [32, 0]}
+				]
+			},
+			{
+				"name": "rightArm",
+				"parent": "body",
+				"pivot": [-5, 22, 0],
+				"cubes": [
+					{"origin": [-8, 12, -2], "size": [4, 12, 4], "uv": [40, 16]}
+				]
+			},
+			{
+				"name": "rightSleeve",
+				"parent": "rightArm",
+				"pivot": [-5, 22, 0],
+				"cubes": [
+					{"origin": [-8, 12, -2], "size": [4, 12, 4], "inflate": 0.25, "uv": [40, 32]}
+				]
+			},
+			{
+				"name": "rightItem",
+				"parent": "rightArm",
+				"pivot": [-6, 15, 1]
+			},
+			{
+				"name": "leftArm",
+				"parent": "body",
+				"pivot": [5, 22, 0],
+				"cubes": [
+					{"origin": [4, 12, -2], "size": [4, 12, 4], "uv": [32, 48]}
+				]
+			},
+			{
+				"name": "leftSleeve",
+				"parent": "leftArm",
+				"pivot": [5, 22, 0],
+				"cubes": [
+					{"origin": [4, 12, -2], "size": [4, 12, 4], "inflate": 0.25, "uv": [48, 48]}
+				]
+			},
+			{
+				"name": "leftItem",
+				"parent": "leftArm",
+				"pivot": [6, 15, 1]
+			},
+			{
+				"name": "rightLeg",
+				"parent": "body",
+				"pivot": [-1.9, 12, 0],
+				"cubes": [
+					{"origin": [-4.05, 0, -2], "size": [4, 12, 4], "uv": [0, 16]}
+				]
+			},
+			{
+				"name": "rightPants",
+				"parent": "rightLeg",
+				"pivot": [-1.9, 12, 0],
+				"cubes": [
+					{"origin": [-4.25, 0, -2], "size": [4, 12, 4], "inflate": 0.25, "uv": [0, 32]}
+				]
+			},
+			{
+				"name": "leftLeg",
+				"parent": "body",
+				"pivot": [1.9, 12, 0],
+				"cubes": [
+					{"origin": [0.05, 0, -2], "size": [4, 12, 4], "uv": [16, 48]}
+				]
+			},
+			{
+				"name": "leftPants",
+				"parent": "leftLeg",
+				"pivot": [1.9, 12, 0],
+				"cubes": [
+					{"origin": [0.25, 0, -2], "size": [4, 12, 4], "inflate": 0.25, "uv": [0, 48]}
+				]
+			},
+			{
+				"name": "waist",
+				"parent": "body",
+				"pivot": [0, 12, 0]
+			}
+		]
+	}`
+};
+skin_presets.frostbite_baby = {
+	display_name: 'Frostbite Baby',
+	pose: true,
+	model: `{
+		"name": "zombie_baby",
+		"texturewidth": 64,
+		"textureheight": 64,
+		"external_textures": ["entity/frostbite/frostbite_baby.png"],
+		"eyes": [
+			[9, 12, 2, 1],
+			[13, 12, 2, 1]
+		],
+		"bones": [
+			{
+				"name": "Body",
+				"pivot": [0, 6.5, 0],
+				"cubes": [
+					{"origin": [-2, 4, -1], "size": [4, 5, 2], "uv": [16, 16]}
+				]
+			},
+			{
+				"name": "Head",
+				"parent": "Body",
+				"pivot": [0, 8.75, 0],
+				"cubes": [
+					{"origin": [-3, 9, -3], "size": [6, 6, 6], "uv": [3, 3]},
+					{"origin": [-3, 8.9, -3], "size": [6, 6, 6], "inflate": 0.25, "uv": [35, 3], "layer": true, "visibility": false}
+				]
+			},
+			{
+				"name": "RightArm",
+				"parent": "Body",
+				"pivot": [-3, 8.5, 0],
+				"pose": [-80, -5, 0],
+				"cubes": [
+					{"origin": [-4, 4, -1], "size": [2, 5, 2], "uv": [36, 16]}
+				]
+			},
+			{
+				"name": "LeftArm",
+				"parent": "Body",
+				"pivot": [3, 8.5, 0],
+				"pose": [-75, 5, 0],
+				"cubes": [
+					{"origin": [2, 4, -1], "size": [2, 5, 2], "uv": [28, 16]}
+				]
+			},
+			{
+				"name": "RightLeg",
+				"parent": "Body",
+				"pivot": [-1, 4, 0],
+				"cubes": [
+					{"origin": [-2, 0, -1], "size": [2, 4, 2], "uv": [8, 16]}
+				]
+			},
+			{
+				"name": "LeftLeg",
+				"parent": "Body",
+				"pivot": [1, 4, 0],
+				"cubes": [
+					{"origin": [0, 0, -1], "size": [2, 4, 2], "uv": [0, 16]}
 				]
 			}
 		]
