@@ -1877,8 +1877,8 @@ BARS.defineActions(function() {
 									<li v-if="plugin.update_available" class="plugin_tag_update" :key="'update_available'" @click="search_term = 'update_available';">${tl('dialog.plugins.update_available')}</li>
 								</ul>
 							</li>
-							<div class="no_plugin_message tl" v-if="plugin_search.length < 1 && tab === 'installed'">${tl('dialog.plugins.none_installed')}</div>
-							<div class="no_plugin_message tl" v-if="plugin_search.length < 1 && tab === 'available'">
+							<div class="no_plugin_message tl" v-if="plugin_search.length < 1 && tab === 'installed' && !search_term">${tl('dialog.plugins.none_installed')}</div>
+							<div class="no_plugin_message tl" v-else-if="plugin_search.length < 1">
 								{{ tl(online ? 'dialog.plugins.none_available' : 'dialog.plugins.offline') }}
 								<p v-if="online && network_error">Error {{ network_error }}</p>
 								<p v-if="online && network_error">This is not an issue with Blockbench itself, it is most likely caused by network issues or internet restrictions.</p>

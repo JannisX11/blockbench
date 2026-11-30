@@ -184,8 +184,8 @@ function createWindow(second_instance, options = {}) {
 		if (options.maximize !== false) win.maximize();
 	});
 	win.on('closed', () => {
-		win = null;
 		all_wins.splice(all_wins.indexOf(win), 1);
+		win = null;
 	})
 	if (second_instance === true) {
 		win.webContents.second_instance = true;
