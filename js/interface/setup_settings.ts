@@ -275,26 +275,26 @@ function setupSettings() {
 	new Setting('autouv',							{category: 'defaults', value: true});
 	new Setting('inherit_parent_color',				{category: 'defaults', value: false});
 	new Setting('create_rename', 					{category: 'defaults', value: false});
-	new Setting('minecraft_java_directory',			{category: 'defaults', value: '', type: 'click', condition: isApp, icon: 'folder_special', click: DefaultAssets.openMinecraftJavaDirectoryDialog});
-	new Setting('default_pack',						{category: 'defaults', type: 'select', value: 'game', options: DefaultAssets.sourceOptions, onChange: DefaultAssets.onSourceChange('java')});
-	new Setting('default_pack_version',				{category: 'defaults', type: 'select', value: 'latest', condition: () => settings.default_pack.value == 'game', options: () => DefaultAssets.versionOptions('java'), onChange: DefaultAssets.reset});
-	new Setting('default_path', 					{category: 'defaults', value: false, type: 'click', condition: () => isApp && settings.default_pack.value == 'custom', icon: 'burst_mode', click: function() { openDefaultTexturePath() }});
-	new Setting('clear_default_pack_cache',			{category: 'defaults', value: false, type: 'click', condition: () => DefaultAssets.hasCachedAssets('java'), icon: 'delete_sweep', description: () => DefaultAssets.cacheDescription('java'), click: () => DefaultAssets.clearCache('java')});
-	new Setting('default_bedrock_pack',				{category: 'defaults', type: 'select', value: 'game', condition: isApp, options: DefaultAssets.sourceOptions, onChange: DefaultAssets.onSourceChange('bedrock')});
-	new Setting('default_bedrock_pack_version',		{category: 'defaults', type: 'select', value: 'latest', condition: () => isApp && settings.default_bedrock_pack.value == 'game', options: () => DefaultAssets.versionOptions('bedrock'), onChange: DefaultAssets.reset});
-	new Setting('default_bedrock_path',				{category: 'defaults', value: false, type: 'click', condition: () => isApp && settings.default_bedrock_pack.value == 'custom', icon: 'burst_mode', click: DefaultAssets.openBedrockPackPathDialog});
-	new Setting('clear_default_bedrock_pack_cache',	{category: 'defaults', value: false, type: 'click', condition: () => isApp && DefaultAssets.hasCachedAssets('bedrock'), icon: 'delete_sweep', description: () => DefaultAssets.cacheDescription('bedrock'), click: () => DefaultAssets.clearCache('bedrock')});
-	DefaultAssets.migrateTexturesPath();
-	new Setting('default_bedrock_format',			{category: 'defaults', type: 'select', value: 'entity', options: {
-		entity: 'format.bedrock',
-		block: 'format.bedrock_block',
-	}});
 	new Setting('default_java_block_version',		{category: 'defaults', type: 'select', value: 'latest', options: {
 		latest: 'Latest',
 		'1.21.11': '1.21.11 - 26.2',
 		'1.21.6': '1.21.6 - 1.21.10',
 		'1.9.0': '1.9 - 1.21.5',
 	}});
+	new Setting('minecraft_java_directory',			{category: 'defaults', value: '', type: 'click', condition: isApp, icon: 'folder_special', click: DefaultAssets.openMinecraftJavaDirectoryDialog});
+	new Setting('default_pack',						{category: 'defaults', type: 'select', value: 'game', options: DefaultAssets.sourceOptions, onChange: DefaultAssets.onSourceChange('java')});
+	new Setting('default_pack_version',				{category: 'defaults', type: 'select', value: 'latest', condition: () => settings.default_pack.value == 'game', options: () => DefaultAssets.versionOptions('java'), onChange: DefaultAssets.reset});
+	new Setting('default_path', 					{category: 'defaults', value: false, type: 'click', condition: () => isApp && settings.default_pack.value == 'custom', icon: 'burst_mode', click: function() { openDefaultTexturePath() }});
+	new Setting('clear_default_pack_cache',			{category: 'defaults', value: false, type: 'click', condition: () => DefaultAssets.hasCachedAssets('java'), icon: 'delete_sweep', description: () => DefaultAssets.cacheDescription('java'), click: () => DefaultAssets.clearCache('java')});
+	new Setting('default_bedrock_format',			{category: 'defaults', type: 'select', value: 'entity', options: {
+		entity: 'format.bedrock',
+		block: 'format.bedrock_block',
+	}});
+	new Setting('default_bedrock_pack',				{category: 'defaults', type: 'select', value: 'game', condition: isApp, options: DefaultAssets.sourceOptions, onChange: DefaultAssets.onSourceChange('bedrock')});
+	new Setting('default_bedrock_pack_version',		{category: 'defaults', type: 'select', value: 'latest', condition: () => isApp && settings.default_bedrock_pack.value == 'game', options: () => DefaultAssets.versionOptions('bedrock'), onChange: DefaultAssets.reset});
+	new Setting('default_bedrock_path',				{category: 'defaults', value: false, type: 'click', condition: () => isApp && settings.default_bedrock_pack.value == 'custom', icon: 'burst_mode', click: DefaultAssets.openBedrockPackPathDialog});
+	new Setting('clear_default_bedrock_pack_cache',	{category: 'defaults', value: false, type: 'click', condition: () => isApp && DefaultAssets.hasCachedAssets('bedrock'), icon: 'delete_sweep', description: () => DefaultAssets.cacheDescription('bedrock'), click: () => DefaultAssets.clearCache('bedrock')});
+	DefaultAssets.migrateTexturesPath();
 	new Setting('animation_snap',					{category: 'defaults', value: 24, type: 'number'});
 	new Setting('default_keyframe_interpolation',	{category: 'defaults', value: 'linear', type: 'select', options: {
 		linear: 'action.keyframe_interpolation.linear',
