@@ -140,7 +140,7 @@ function readParentModel(file_path: string, args: LoadOptions): any {
 	}
 }
 
-function collectParentModels(model: any, path: string, args: LoadOptions): any[] {
+async function collectParentModels(model: any, path: string, args: LoadOptions): Promise<any[]> {
 	let stack = [model];
 	let current = model;
 	let current_path = path;
@@ -148,7 +148,7 @@ function collectParentModels(model: any, path: string, args: LoadOptions): any[]
 	while (current?.parent && stack.length < 32) {
 		if (current.parent.replace(/\w+:/, '').startsWith('builtin')) break;
 		let parent_path = getParentModelPath(current.parent, current_path, pack_root);
-		let parent_model = readParentModel(parent_path, args);
+		let parent_model = readParentModel(parent_path, args) || await DefaultAssets.getModel(current.parent);
 		if (!parent_model) break;
 		stack.push(parent_model);
 		current = parent_model;
@@ -494,18 +494,21 @@ const codec = new Codec('java_block', {
 		this.dispatchEvent('parse', {model});
 
 		if (!model.elements && model.parent && path && args.resolve_parent !== false && !ITEM_PARENTS.includes(model.parent)) {
-			let can_open = isApp && !model.parent.replace(/\w+:/, '').startsWith('builtin');
+			let can_open = (isApp || settings.default_pack.value == 'game') && !model.parent.replace(/\w+:/, '').startsWith('builtin');
 			let child_args = {...args, resolve_parent: false};
 
-			let openParentModel = () => {
-				let stack = collectParentModels(model, path, args);
-				if (stack.length > 1) {
-					let merged = mergeParentModels(stack);
-					merged.parent = model.parent;
-					this.parse(merged, path, child_args);
-				} else {
-					this.parse(model, path, child_args);
-				}
+			let openParentModel = async () => {
+				let project = Project;
+				let stack = await collectParentModels(model, path, args);
+				project.whenNextOpen(() => {
+					if (stack.length > 1) {
+						let merged = mergeParentModels(stack);
+						merged.parent = model.parent;
+						this.parse(merged, path, child_args);
+					} else {
+						this.parse(model, path, child_args);
+					}
+				})
 			}
 
 			if (args.resolve_parent) {
@@ -942,8 +945,17 @@ const codec = new Codec('java_block', {
 				}
 			}
 
-			if (!loaded) {
+			if (!loaded && isApp && fs.existsSync(parent_path)) {
 				Blockbench.read([parent_path], {}, files => loadParentModel(files[0]));
+			} else if (!loaded) {
+				DefaultAssets.getModel(model.parent).then(parent_model => {
+					if (!parent_model) return;
+					loadParentModel({
+						name: pathToName(parent_path, true),
+						path: parent_path,
+						content: JSON.stringify(parent_model)
+					});
+				})
 			}
 		}
 	},
