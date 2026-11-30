@@ -435,6 +435,8 @@ export class BoneAnimator extends GeneralAnimator {
 			if (use_quaternions && this.getGroup) this.getGroup();
 		}
 
+		if (this[channel] instanceof Array == false) return false;
+
 		function mapAxes(cb) {
 			if (!Animator._last_values[channel]) Animator._last_values[channel] = [0, 0, 0];
 			if (axis) {
