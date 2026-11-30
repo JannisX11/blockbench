@@ -17,13 +17,14 @@ enum SettingsType {
 	Select = 'select',
 	Click = 'click',
 }
+type SettingSelectOptions = Record<string, string>
 interface SettingOptions {
 	name?: string
 	type?: SettingsType | `${SettingsType}`
 	value?: boolean | number | string
 	condition?: ConditionResolvable
 	category?: string
-	description?: string
+	description?: string | (() => string)
 	requires_restart?: boolean
 	launch_setting?: boolean
 	min?: number
@@ -32,9 +33,7 @@ interface SettingOptions {
 	icon?: IconString
 	plugin?: string
 	click?(): void
-	options?: {
-		[id: string]: string
-	}
+	options?: SettingSelectOptions | (() => SettingSelectOptions)
 	onChange?(value: any): void
 }
 
@@ -52,7 +51,7 @@ export class Setting {
 	condition: ConditionResolvable
 	category: string
 	name: string
-	description: string
+	description_source: string | (() => string)
 	requires_restart: boolean
 	launch_setting: boolean
 	plugin?: string
@@ -61,7 +60,7 @@ export class Setting {
 	step?: number
 	icon: IconString
 	click: (event: MouseEvent | KeyboardEvent) => void
-	options: Record<string, string>
+	options_source: SettingSelectOptions | (() => SettingSelectOptions)
 	hidden: boolean
 	onChange: (value: SettingsValue) => void
 	keybind_label: string
@@ -177,6 +176,18 @@ export class Setting {
 		} else {
 			this.master_value = value;
 		}
+	}
+	get options(): SettingSelectOptions {
+		return typeof this.options_source == 'function' ? this.options_source() : this.options_source;
+	}
+	set options(options: SettingSelectOptions | (() => SettingSelectOptions)) {
+		this.options_source = options;
+	}
+	get description(): string {
+		return typeof this.description_source == 'function' ? this.description_source() : this.description_source;
+	}
+	set description(description: string | (() => string)) {
+		this.description_source = description;
 	}
 	delete() {
 		if (settings[this.id]) {

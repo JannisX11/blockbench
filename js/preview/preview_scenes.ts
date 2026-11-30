@@ -973,6 +973,10 @@ export const MinecraftEULA = {
 	isAccepted(key: string) {
 		return StateMemory.minecraft_eula_accepted[key];
 	},
+	accept(key: string) {
+		StateMemory.minecraft_eula_accepted[key] = true;
+		StateMemory.save('minecraft_eula_accepted');
+	},
 	async promptUser(key: string) {
 		if (MinecraftEULA.isAccepted(key)) {
 			return true;
@@ -988,13 +992,13 @@ export const MinecraftEULA = {
 				},
 				buttons: ['dialog.ok', 'dialog.cancel']
 			}, (button, result) => {
-				if (button == 0 && result.accepted) {
-					StateMemory.minecraft_eula_accepted[key] = true;
-					StateMemory.save('minecraft_eula_accepted');
+				let accepted = button == 0 && !!result?.accepted;
+				if (accepted) {
+					MinecraftEULA.accept(key);
 				} else if (button == 0) {
 					return false;
 				}
-				resolve(result.accepted);
+				resolve(accepted);
 			})
 		})
 	}

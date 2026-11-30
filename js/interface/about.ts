@@ -134,6 +134,7 @@ BARS.defineActions(() => {
 								<li><a class="open-in-browser" href="https://github.com/koca/vue-prism-editor">Vue Prism Editor</a></li>
 								<li><a class="open-in-browser" href="https://github.com/JannisX11/molangjs">MolangJS</a></li>
 								<li><a class="open-in-browser" href="https://github.com/JannisX11/wintersky">Wintersky</a></li>
+								<li><a class="open-in-browser" href="https://github.com/ewanhowell5195/minecraft-asset-loader">minecraft-asset-loader</a></li>
 							</ul>
 
 							<p style="margin-top: 20px">Released under the <a class="open-in-browser" href="https://github.com/JannisX11/blockbench/blob/master/LICENSE.MD">GPL 3.0 license</a></p>

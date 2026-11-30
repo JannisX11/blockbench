@@ -184,6 +184,7 @@
 		"jquery": "^3.7.1",
 		"jszip": "^3.10.1",
 		"marked": "^15.0.11",
+		"minecraft-asset-loader": "^1.7.0",
 		"molangjs": "^1.7.1",
 		"peerjs": "^1.5.4",
 		"prismjs": "^1.29.0",

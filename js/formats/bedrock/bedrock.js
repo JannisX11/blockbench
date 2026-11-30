@@ -463,12 +463,29 @@ window.BedrockEntityManager = class BedrockEntityManager {
 						return true;
 					}
 				}
-				if (!tryItWith('png') && !tryItWith('tga')) {
-					if (settings.default_path && settings.default_path.value) {
-						
-						texture_path = settings.default_path.value + osfs + 'entity' + osfs + path.split('/').join(osfs)
-						tryItWith('png', true) || tryItWith('tga', true)
-					}
+				if (!tryItWith('png') && !tryItWith('tga') && settings.default_bedrock_pack.value != 'off') {
+					let project = this.project;
+					DefaultAssets.getTexture('bedrock', `entity/${path}`).then(file => {
+						if (!file) return;
+						project.whenNextOpen(() => {
+							if (Texture.all.length) return;
+							let texture = new Texture({keep_size: true});
+							if ('path' in file) {
+								texture.fromPath(file.path);
+							} else {
+								texture.name = pathToName(path, false) + '.' + file.extension;
+								let decode = Texture.file_formats[file.extension]?.decode;
+								if (decode) {
+									decode(file.data, texture);
+								} else {
+									texture.fromDataURL(DefaultAssets.toDataURL(file.data));
+								}
+								texture.saved = true;
+							}
+							texture.add();
+							loadAdjacentTextureSet(texture);
+						})
+					})
 				}
 			}
 		}
