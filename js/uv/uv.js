@@ -3018,7 +3018,7 @@ Interface.definePanels(function() {
 								if (!face_keys || !face_keys[0]) face_keys = Object.keys(element.faces);
 								for (let fkey of face_keys) {
 									let face = element.faces[fkey];
-									if (!face || !face.texture) continue;
+									if (!face || face.texture === null) continue;
 									texture = face.getTexture() || texture;
 									if (texture) break;
 								}
