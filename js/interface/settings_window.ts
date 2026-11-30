@@ -98,15 +98,19 @@ onVueSetup(function() {
 			Settings.structure[category] = {
 				name: tl('settings.category.'+category),
 				open: category === 'general',
+				icon: '',
 				items: {}
 			}
 		}
 		Settings.structure[category].items[key] = settings[key]
 	}
 
-	let sidebar_pages = {};
+	let sidebar_pages: typeof DialogSidebar.prototype.pages = {};
 	for (let key in Settings.structure) {
-		sidebar_pages[key] = Settings.structure[key].name;
+		sidebar_pages[key] = {
+			label: Settings.structure[key].name,
+			icon: Settings.structure[key].icon || undefined
+		};
 	}
 
 	interface SettingsDialogVueData {
