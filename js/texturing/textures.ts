@@ -403,8 +403,7 @@ export class Texture {
 			})
 		}
 		this.img.onerror = (error) => {
-			if (isApp &&
-				!self.flags.has('is_minecraft_default') &&
+			if (!self.flags.has('is_minecraft_default') &&
 				self.mode !== 'bitmap' &&
 				self.fromDefaultPack()
 			) {
@@ -883,34 +882,34 @@ export class Texture {
 		return this;
 	}
 	fromDefaultPack(): true | undefined {
-		if (!isApp || !settings.default_path?.value) return;
+		let edition: 'java' | 'bedrock';
+		let path: string;
 		if (Project.BedrockEntityManager) {
-			let path = Project.BedrockEntityManager.findEntityTexture(Project.geometry_name, 'raw')
-			if (path) {
-				this.flags.add('is_minecraft_default');
-				path = settings.default_path.value + osfs + path
-
-				if (fs.existsSync(path + '.png')) {
-					this.fromPath(path + '.png')
-					this.flags.delete('is_minecraft_default');
-					return true;
-
-				} else if (fs.existsSync(path + '.tga')) {
-					this.fromPath(path + '.tga')
-					this.flags.delete('is_minecraft_default');
-					return true;
-				}
-				this.flags.delete('is_minecraft_default');
-			}
-		} else if (this.name && this.name.includes('.')) {
-			let folder = this.folder.replace(/\//g, osfs);
-			let path = settings.default_path.value as string + osfs + (folder ? (folder+osfs) : '') + this.name;
-			if (fs.existsSync(path)) {
-				this.flags.add('is_minecraft_default');
-				this.fromPath(path)
-				return true;
-			}
+			edition = 'bedrock';
+			path = Project.BedrockEntityManager.findEntityTexture(Project.geometry_name, 'raw')?.replaceAll(osfs, '/');
+		} else if (this.name && this.name.includes('.') && (Format.texture_folder || DefaultAssets.getSource('java') == 'custom')) {
+			edition = 'java';
+			let folder = Format.id == 'optifine_entity' ? this.folder.replace(/^textures\/?/, '') : this.folder;
+			path = (folder ? (folder+'/') : '') + this.name;
 		}
+		if (!path || DefaultAssets.getSource(edition) == 'off') return;
+
+		this.flags.add('is_minecraft_default');
+		DefaultAssets.getTexture(edition, path, this.namespace).then(file => {
+			if (!file) {
+				this.flags.delete('is_minecraft_default');
+				this.loadEmpty();
+			} else if ('path' in file) {
+				this.fromPath(file.path);
+				if (edition == 'bedrock') this.flags.delete('is_minecraft_default');
+			} else if (Texture.file_formats[file.extension]?.decode) {
+				Texture.file_formats[file.extension].decode(file.data as any, this);
+			} else {
+				this.source = DefaultAssets.toDataURL(file.data);
+				this.load();
+			}
+		})
+		return true;
 	}
 	/**
 	 * Loads the default white error texture

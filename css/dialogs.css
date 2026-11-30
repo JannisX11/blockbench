@@ -1322,6 +1322,105 @@
 		height: 30px;
 	}
 
+	.default_assets_sources {
+		margin-top: 12px;
+	}
+	.default_assets_sources > li {
+		display: grid;
+		grid-template-columns: 24px 1fr 20px;
+		column-gap: 12px;
+		align-items: start;
+		padding: 10px 14px;
+		margin-bottom: 6px;
+		background-color: var(--color-back);
+		border: 1px solid var(--color-border);
+		border-radius: 5px;
+		cursor: pointer;
+		user-select: none;
+	}
+	.default_assets_sources > li:not(.selected):hover {
+		background-color: var(--color-button);
+	}
+	.default_assets_sources > li.selected {
+		border-color: var(--color-accent);
+		cursor: default;
+	}
+	.default_assets_sources > li > i {
+		margin-top: 3px;
+	}
+	.default_assets_sources > li:not(.selected) > i {
+		color: var(--color-subtle_text);
+	}
+	.default_assets_source_name {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		cursor: inherit;
+	}
+	.default_assets_source_name > span {
+		font-size: 1.1em;
+		cursor: inherit;
+	}
+	.default_assets_source_name > label {
+		color: var(--color-subtle_text);
+		font-size: 0.93em;
+		line-height: 1.25em;
+		cursor: inherit;
+		pointer-events: none;
+	}
+	.default_assets_source_options {
+		grid-column: 2 / 4;
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		margin-top: 12px;
+		margin-bottom: 2px;
+	}
+	.default_assets_option {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+	}
+	.default_assets_option > .bb-select {
+		flex-grow: 1;
+		cursor: pointer;
+	}
+	.default_assets_eula {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		width: fit-content;
+		cursor: pointer;
+	}
+	.default_assets_eula > input {
+		margin: 0;
+		cursor: pointer;
+	}
+	.default_assets_folder {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		flex-grow: 1;
+		min-width: 0;
+		height: 30px;
+		padding: 0 6px 0 8px;
+		background-color: var(--color-button);
+		border-radius: 5px;
+		cursor: pointer;
+		user-select: none;
+	}
+	.default_assets_folder:hover {
+		color: var(--color-light);
+	}
+	.default_assets_folder > span {
+		flex-grow: 1;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+	.default_assets_folder.empty > span {
+		color: var(--color-subtle_text);
+	}
 /*PE Import Dialog*/
 	dialog#bedrock_model_select .search_bar {
 		margin-bottom: 6px;
