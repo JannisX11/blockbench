@@ -266,6 +266,8 @@ function setupSettings() {
 			Animator.preview();
 		}
 	}});
+	new Setting('preview_anim_time_update',{category: 'animate', value: true});
+	new Setting('preview_blend_weight',	{category: 'animate', value: true});
 	new Setting('volume', 				{category: 'animate', value: 80, min: 0, max: 200, type: 'number'});
 	new Setting('audio_scrubbing',		{category: 'animate', value: true});
 	

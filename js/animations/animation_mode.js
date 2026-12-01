@@ -169,7 +169,9 @@ export const Animator = {
 
 		function displayTime(time) {
 			Timeline.time = time;
-			let multiplier = animation.blend_weight ? Math.clamp(Animator.MolangParser.parse(animation.blend_weight), 0, Infinity) : 1;
+			let multiplier = (animation.blend_weight && settings.preview_blend_weight.value)
+				? Math.clamp(Animator.MolangParser.parse(animation.blend_weight), 0, Infinity)
+				: 1;
 
 			bone_stack.forEach(node => {
 				let mesh = node.mesh;
@@ -329,7 +331,9 @@ export const Animator = {
 					return;
 				}
 				let ba = animation.getBoneAnimator(node);
-				let multiplier = animation.blend_weight ? Math.clamp(Animator.MolangParser.parse(animation.blend_weight), 0, Infinity) : 1;
+				let multiplier = (animation.blend_weight && settings.preview_blend_weight.value)
+					? Math.clamp(Animator.MolangParser.parse(animation.blend_weight), 0, Infinity)
+					: 1;
 				if (typeof controller_blend_values[animation.uuid] == 'number') multiplier *= controller_blend_values[animation.uuid];
 				if (anim_i == animations.length - 1) {
 					let mesh = node.mesh;

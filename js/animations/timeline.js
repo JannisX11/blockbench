@@ -651,17 +651,18 @@ export const Timeline = {
 	loop() {
 		if (!Animation.selected) return;
 
-		let max_length = Animation.selected.length || 1e3;
+		const animation = Animation.selected;
+		let max_length = animation.length || 1e3;
 		let max_time = Timeline.custom_range[1] || max_length;
 		let new_time;
-		if (Animation.selected && Animation.selected.anim_time_update) {
-			new_time = Animator.MolangParser.parse(Animation.selected.anim_time_update);
+		if (animation && animation.anim_time_update && settings.preview_anim_time_update.value) {
+			new_time = Animator.MolangParser.parse(animation.anim_time_update);
 		}
 		if (new_time == undefined || new_time <= Timeline.time) {
 			new_time = Animator.MolangParser.parse('query.anim_time + query.delta_time')
 		}
 		let time = Timeline.time + (new_time - Timeline.time) * (Timeline.playback_speed/100)
-		if (Animation.selected.loop == 'hold') {
+		if (animation.loop == 'hold') {
 			time = Math.clamp(time, Timeline.custom_range[0], max_time);
 		}
 		Timeline.last_frame_timecode = performance.now();
@@ -670,14 +671,14 @@ export const Timeline = {
 			Timeline.setTime(time);
 			Animator.preview(true);
 		} else {
-			if (Animation.selected.loop == 'loop' || BarItems.looped_animation_playback.value) {
+			if (animation.loop == 'loop' || BarItems.looped_animation_playback.value) {
 				Timeline.setTime(Timeline.custom_range[0]);
 				Animator.preview(true);
-			} else if (Animation.selected.loop == 'once') {
+			} else if (animation.loop == 'once') {
 				Timeline.setTime(Timeline.custom_range[0]);
 				Animator.preview(false);
 				Timeline.pause();
-			} else if (Animation.selected.loop == 'hold') {
+			} else if (animation.loop == 'hold') {
 				Timeline.setTime(max_time);
 				Animator.preview(false);
 				Timeline.pause();

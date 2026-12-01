@@ -1135,7 +1135,9 @@ BARS.defineActions(function() {
 					if (!animation.playing) return;
 					let animator = animation.getBoneAnimator(node);
 					if (!animator) return;
-					let multiplier = animation.blend_weight ? Math.clamp(Animator.MolangParser.parse(animation.blend_weight), 0, Infinity) : 1;
+					let multiplier = (animation.blend_weight && settings.preview_blend_weight.value)
+						? Math.clamp(Animator.MolangParser.parse(animation.blend_weight), 0, Infinity)
+						: 1;
 					
 					if (animator.channels.rotation) {
 						let rotation = animator.interpolate('rotation');
