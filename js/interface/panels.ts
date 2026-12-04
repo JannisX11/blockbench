@@ -644,6 +644,10 @@ export class Panel extends EventSystem {
 		if (this.open_attached_panel != panel) {
 			this.open_attached_panel = panel;
 			this.update();
+			setTimeout(() => {
+				// Fixes #3813
+				this.update();
+			});
 		}
 		return this;
 	}
