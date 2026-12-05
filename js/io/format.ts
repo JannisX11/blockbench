@@ -9,10 +9,10 @@ import { Canvas } from "../preview/canvas";
 import { DefaultCameraPresets } from "../preview/preview";
 import { Property } from "../util/property";
 import { SplineMesh } from "../outliner/types/spline_mesh";
-import { defineComponent } from "vue";
+import { ComponentOptions, defineComponent } from "vue";
 
 export interface FormatPage {
-	component?: Vue.Component
+	component?: ComponentOptions
 	content?: (
 		| {
 				type?: 'image' | 'h2' | 'h3' | 'h4' | 'text' | 'label' | 'image' | ''

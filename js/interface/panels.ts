@@ -5,8 +5,9 @@ import { Interface, openTouchKeyboardModifierMenu, resizeWindow, updateInterface
 import {Toolbar} from './toolbars'
 import { Vue } from "../lib/libs";
 import { Blockbench } from "../api";
-import { createApp, nextTick, Component } from "vue";
+import { createApp, nextTick, Component, ComponentOptions, ComponentPublicInstance } from "vue";
 import { CustomMenuItem } from "./menu";
+import { setupGlobalComponents } from "./vue_components";
 
 interface PanelPositionData {
 	slot: PanelSlot
@@ -53,7 +54,7 @@ interface PanelOptions {
 		| Toolbar[]
 	default_position?: Partial<PanelPositionData>
 	mode_positions?: Record<string, Partial<PanelPositionData>>
-	component?: Component
+	component?: ComponentOptions
 	form?: InputForm
 	default_side?: 'right' | 'left'
 	/**
@@ -109,8 +110,8 @@ export class Panel extends EventSystem {
 	handle: HTMLElement
 	tab_bar: HTMLElement
 	form?: InputForm
-	vue?: Vue.ComponentPublicInstance
-	inside_vue?: Vue.ComponentPublicInstance
+	vue?: ComponentPublicInstance
+	inside_vue?: ComponentPublicInstance<any>
 	toolbars: Toolbar[]
 	sidebar_resize_handle: HTMLElement
 	resize_handles?: HTMLElement
@@ -200,7 +201,7 @@ export class Panel extends EventSystem {
 			
 			let component_mount = Interface.createElement('div');
 			this.node.append(component_mount);
-			let onmounted = data.component.mounted;
+			let onmounted = data.component.mount;
 			data.component.mounted = function() {
 				nextTick(() => {
 
@@ -223,6 +224,7 @@ export class Panel extends EventSystem {
 				data.component.data = () => data.component.data;
 			}
 			const vue_app = createApp(data.component);
+			setupGlobalComponents(vue_app);
 			this.vue = this.inside_vue = vue_app.mount(component_mount);
 			this.vue.$el.classList.add('panel_vue_wrapper');
 		}

@@ -3879,7 +3879,7 @@ BARS.defineActions(function() {
 		onChange(value, event) {
 			if (event instanceof PointerEvent) {
 				// Update preview outline
-				if (UVEditor.vue._data.mouse_coords.active) {
+				if (UVEditor.vue.$data.mouse_coords.active) {
 					UVEditor.vue.$forceUpdate();
 				} else {
 					Preview.selected.mousemove(event);

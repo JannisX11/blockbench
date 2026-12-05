@@ -1,8 +1,8 @@
-import { defineComponent } from "vue";
+import { defineComponent, h } from "vue";
 
 
 
-defineComponent('search-bar', {
+export const SearchBar = {
 	props: {
 		value: String,
 		hide: Boolean
@@ -28,9 +28,8 @@ defineComponent('search-bar', {
 			<input type="text" inputmode="search" ref="input" class="dark_bordered" :value="value" @focusout="hidden = hide;" @input="change($event.target.value)">
 			<i class="material-icons" :class="{light_on_hover: !!value}" @click="clickIcon()">{{ value ? 'clear' : 'search' }}</i>
 		</div>`
-})
-
-defineComponent('select-input', {
+};
+export const SelectInput = {
 	props: {
 		value: String,
 		options: Object,
@@ -81,9 +80,8 @@ defineComponent('select-input', {
 			{{ getNameFor(value) }}
 		</div>
 	`
-})
-
-defineComponent('numeric-input', {
+};
+export const NumericInput = {
 	props: {
 		value: Number,
 		min: Number,
@@ -157,24 +155,43 @@ defineComponent('numeric-input', {
 		if (typeof this.max == 'string') console.warn('Argument "max" should be set as a numeric property via "v-bind:"')
 		if (typeof this.step == 'string') console.warn('Argument "step" should be set as a numeric property via "v-bind:"')
 	}
-})
-defineComponent('dynamic-icon', {
-	props: {
-		icon: [String, HTMLElement],
-		color: String,
-	},
-	render(h) {
-		let node = Blockbench.getIconNode(this.icon, this.color);
-		let attrs = {
-			class: node.className,
-			attrs: {
-				src: node.attributes.src?.value
-			},
-			style: {
-				color: node.style.color
-			},
-			on: this.$listeners
-		};
-		return h(node.tagName, attrs, node.textContent);
+};
+export const DynamicIcon = defineComponent({
+    props: {
+        icon: [String, HTMLElement],
+        color: String,
+    },
+
+    render() {
+        const node = Blockbench.getIconNode(this.icon, this.color);
+
+        return h(
+            node.tagName.toLowerCase(),
+            {
+                class: node.className,
+                src: node.getAttribute('src') ?? undefined,
+                style: {
+                    color: node.style.color
+                },
+
+                // replaces Vue 2's this.$listeners
+                ...this.$attrs
+            },
+            node.textContent
+        );
+    }
+});
+export const CommonComponents = {
+	'search-bar': SearchBar,
+	'select-input': SelectInput,
+	'numeric-input': NumericInput,
+	'dynamic-icon': DynamicIcon,
+}
+export function setupGlobalComponents(app) {
+	for (let key in CommonComponents) {
+		app.component(key, CommonComponents[key]);
 	}
-})
+}
+
+Vue.options ??= {}
+Vue.options.components = CommonComponents;

@@ -7,7 +7,6 @@ import { writeFileSync } from 'fs';
 import fs from 'node:fs';
 import vuePlugin from 'esbuild-plugin-vue3';
 import { spawn } from 'child_process';
-import vuePlugin from 'esbuild-vue/src/index.js';
 const require = createRequire(import.meta.url);
 const pkg = require("./package.json");
 

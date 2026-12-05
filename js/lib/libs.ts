@@ -10,6 +10,7 @@ import Sortable from 'sortablejs'
 import {marked} from 'marked'
 import { APNGencoder } from './canvas2apng'
 import DOMPurify from 'dompurify'
+import * as Vue from 'vue'
 
 /*Vue.use(vSortable)
 Vue.directive('sortable', {

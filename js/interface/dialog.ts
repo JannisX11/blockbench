@@ -4,7 +4,8 @@ import { FormResultValue, InputForm, InputFormConfig } from "./form"
 import { Vue } from './../lib/libs'
 import { getStringWidth } from "../util/util"
 import { dragHelper } from "../util/drag_helper"
-import { createApp } from "vue"
+import { ComponentOptions, ComponentPublicInstance, createApp } from "vue"
+import { setupGlobalComponents } from "./vue_components"
 
 interface ActionInterface {
 	name: string
@@ -81,14 +82,17 @@ function buildComponent(dialog: Dialog) {
 	let dialog_content = $(dialog.object).find('.dialog_content').get(0);
 	let mount: HTMLElement;
 	// mount_directly, if enabled, skips one layer of wrapper. Class "dialog_content" must be added the the root element of the vue component.
+	// TODO: Move to cleaner API
 	if (dialog.component.mount_directly) {
 		mount = dialog_content;
 	} else {
 		mount = Interface.createElement('div');
 		dialog_content.append(mount);
 	}
-	dialog.component.name = 'dialog-content'
-	dialog.content_vue = createApp(dialog.component).mount(mount);
+	// dialog.component.name = 'dialog-content'
+	let vue_app = createApp(dialog.component);
+	setupGlobalComponents(vue_app);
+	dialog.content_vue = vue_app.mount(mount);
 }
 function buildToolbars(dialog: Dialog) {
 	let dialog_content = $(dialog.object).find('.dialog_content')
@@ -302,7 +306,7 @@ export interface DialogOptions {
 	/**
 	 * Vue component
 	 */
-	component?: Vue.Component
+	component?: ComponentOptions
 	/**
 	 * Order that the different interface types appear in the dialog. Default is 'form', 'lines', 'component'.
 	 */
@@ -361,7 +365,7 @@ export class Dialog {
 	id: string
 	title: string
 	object: HTMLElement
-	content_vue: Vue.ComponentPublicInstance | null
+	content_vue: ComponentPublicInstance<any> | null
 	progress_bar?: {
 		/**
 		 * The current progress
@@ -384,7 +388,7 @@ export class Dialog {
 	
 	lines?: DialogLineOptions[]
 	form?: InputForm
-	component?: Vue.Component
+	component?: ComponentOptions
 	part_order?: string[]
 	form_first?: boolean
 	sidebar?: DialogSidebar
@@ -808,7 +812,6 @@ export class Dialog {
 		delete this.form;
 		$(this.object).remove()
 		if (this.content_vue) {
-			this.content_vue.$destroy();
 			delete this.content_vue;
 		}
 	}
@@ -852,7 +855,7 @@ interface ShapelessDialogOptions {
 	/**
 	 * Vue component
 	 */
-	component?: Vue.Component
+	component?: ComponentOptions
 	/**
 	 * Unless set to false, clicking on the darkened area outside of the dialog will cancel the dialog.
 	 */
@@ -893,8 +896,10 @@ export class ShapelessDialog extends Dialog {
 		this.object = Interface.createElement('div', {id: this.id, class: 'shapeless_dialog'});
 
 		if (this.component) {
-			this.component.name = 'dialog-content';
-			this.content_vue = createApp(this.component).mount(this.object, true);
+			// this.component.name = 'dialog-content';
+			const vue_app = createApp(this.component);
+			setupGlobalComponents(vue_app);
+			this.content_vue = vue_app.mount(this.object, true);
 		}
 		return this;
 	}

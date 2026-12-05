@@ -6,7 +6,8 @@ import { Panels, updateInterfacePanels, updatePanelSelector, updateSidebarOrder 
 import { Prop } from "./misc"
 import { Outliner } from "./outliner/outliner"
 import { ReferenceImage } from "./preview/reference_images"
-import { ComponentPublicInstance, createApp } from "vue"
+import { ComponentOptions, ComponentPublicInstance, createApp } from "vue"
+import { CommonComponents, setupGlobalComponents } from "./interface/vue_components"
 
 interface ModeOptions {
 	id?: string
@@ -23,7 +24,7 @@ interface ModeOptions {
 	hide_sidebars?: boolean
 	hide_status_bar?: boolean
 	condition?: ConditionResolvable
-	component?: Vue.Component
+	component?: ComponentOptions
 	onSelect?(): void
 	onUnselect?(): void
 }
@@ -76,6 +77,7 @@ export class Mode extends KeybindItem {
 
 			let app = createApp(data.component);
 			this.vue = app.mount(mount);
+			setupGlobalComponents(app);
 		}
 	}
 	/**Selects the mode */
@@ -199,22 +201,50 @@ export const Modes = {
 onVueSetup(function() {
 	if (!Blockbench.isMobile) {
 		let app = createApp({
+			components: CommonComponents,
 			data() {return {
 				options: Modes.options
 			}},
 			methods: {
 				showModes() {
+					console.log(this.options)
 					let count = 0;
 					for (let key in this.options) {
+						console.log(this.options[key])
 						if (Condition(this.options[key].condition)) count++;
 					}
 					return count > 1;
 				},
-				Condition
-			}
+				Condition(mode: Mode) {
+					return Condition(mode.condition);
+				}
+			},
+			computed: {
+				availableModes() {
+					let result: Record<string, Mode> = {};
+					for (let key in this.options) {
+						let mode = this.options[key];
+						if (Condition(mode.condition)) {
+							result[key] = mode;
+						}
+					}
+					return result;
+				}
+			},
+			template: `
+				Hello
+					<li
+						v-for="(mode, key) in availableModes"
+						:class="{selected: mode.selected}"
+						:key="key"
+						@mousedown="mode.select()"
+					>
+						<dynamic-icon :icon="mode.icon"></dynamic-icon>
+						{{ mode.name }}
+					</li>
+			`
 		})
-		console.log(document.getElementById('mode_selector'))
-		Modes.vue = app.mount('mode_selector');
+		Modes.vue = app.mount('#mode_selector');
 	} else {
 		document.getElementById('mode_selector')?.remove();
 	}

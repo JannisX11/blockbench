@@ -1,4 +1,5 @@
 import { ComponentPublicInstance, createApp, nextTick } from "vue";
+import { CommonComponents } from "./vue_components";
 
 /**
  * A dialog-based interface to search and trigger actions and other things
@@ -170,6 +171,7 @@ BARS.defineActions(function() {
 	})
 
 	let app = createApp({
+		components: CommonComponents,
 		data() {return {
 			open: false,
 			search_input: '',
@@ -202,9 +204,9 @@ BARS.defineActions(function() {
 		},
 		methods: {
 			updateSearch() {
-				let list = this._data.list.empty();
+				let list = this.$data.list.empty();
 				let type = this.search_type.toLowerCase();
-				let search_input = this._data.search_input.toLowerCase()
+				let search_input = this.$data.search_input.toLowerCase()
 				search_input = search_input.replace(type+':', '').trim();
 
 				if (!type && search_input) {
@@ -382,12 +384,12 @@ BARS.defineActions(function() {
 						}
 					}
 				}
-				this._data.length = list.length;
-				if (this._data.index < 0) {
-					this._data.index = 0;
+				this.$data.length = list.length;
+				if (this.$data.index < 0) {
+					this.$data.index = 0;
 				}
-				if (this._data.index >= list.length) {
-					this._data.index = list.length-1;
+				if (this.$data.index >= list.length) {
+					this.$data.index = list.length-1;
 				}
 				return list;
 			},
@@ -434,7 +436,7 @@ BARS.defineActions(function() {
 			}
 		},
 		template: `
-			<dialog id="action_selector" v-if="open">
+			<dialog id="action_selector">
 				<div class="tool" ref="search_type_menu" @click="openTypeMenu($event)">
 					<dynamic-icon :icon="search_types[search_type] ? search_types[search_type].icon : 'fullscreen'" />
 				</div>

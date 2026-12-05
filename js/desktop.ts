@@ -3,6 +3,7 @@ import { addStartScreenSection } from './interface/start_screen';
 import { electron, app, fs, PathModule, currentwindow, shell, ipcRenderer, process, nativeImage, SystemInfo } from './native_apis';
 import { separateThousands } from './util/math_util';
 import { silentReject, wait } from './util/util';
+import { CommonComponents } from './interface/vue_components';
 
 export const recent_projects = (function() {
 	let array: RecentProjectData[] = [];
@@ -604,6 +605,7 @@ BARS.defineActions(() => {
 				width: 720,
 				buttons: ['dialog.confirm', 'dialog.view_backups.open_folder', 'dialog.cancel'],
 				component: {
+					components: CommonComponents,
 					data() {return {
 						backups: entries,
 						page: 0,

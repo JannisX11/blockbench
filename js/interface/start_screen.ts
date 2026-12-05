@@ -1,4 +1,4 @@
-import { createApp, nextTick } from "vue";
+import { ComponentPublicInstance, createApp, nextTick } from "vue";
 import { Filesystem } from "../file_system";
 import { ModelLoader, ModelLoaderOptions } from "../io/model_loader";
 import { documentReady } from "../misc";
@@ -6,10 +6,11 @@ import { app, fs } from "../native_apis";
 import { pureMarked } from "../util/util";
 import VersionUtil from '../util/version_util';
 import { ExperimentalSettings } from "./experimental_settings";
+import { CommonComponents } from "./vue_components";
 
 export const StartScreen = {
 	loaders: {},
-	vue: null as null | (Vue & any),
+	vue: null as null | (ComponentPublicInstance & any),
 	open() {
 		(Interface.tab_bar as any).openNewTab();
 		MenuBar.mode_switcher_button?.classList.add('hidden');
@@ -220,7 +221,7 @@ onVueSetup(async function() {
 	}
 	StartScreen.vue = createApp({
 		el: '#start_screen',
-		components: {},
+		components: CommonComponents,
 		data() {return {
 			formats: Formats,
 			loaders: ModelLoader.loaders,
@@ -689,6 +690,7 @@ documentReady.then(() => {
 		document.querySelector('#start_screen #splash_screen').after(section);
 
 		createApp({
+			components: CommonComponents,
 			data() {return {
 				language: Language.code,
 				language_original: Language.code,

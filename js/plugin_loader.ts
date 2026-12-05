@@ -13,6 +13,7 @@ import VersionUtil from './util/version_util'
 import { ModelLoader } from "./io/model_loader";
 import { markerColors } from "./marker_colors";
 import { InputFormConfig } from "./interface/form";
+import { ComponentPublicInstance } from "vue";
 
 
 export const Plugins = {
@@ -20,7 +21,7 @@ export const Plugins = {
 	 * The plugins window
 	 */
 	dialog: null as null|Dialog,
-	Vue: null as Vue | null,
+	Vue: null as ComponentPublicInstance | null,
 	/**
 	 * Data about which plugins are installed
 	 */
@@ -1168,8 +1169,8 @@ Plugins.loading_promise = new Promise((resolve, reject) => {
 				console.log('Switching to plugin CDN mirror. Restart to apply.');
 			}
 			if (Plugins.dialog) {
-				if (Plugins.dialog.content_vue) Plugins.dialog.content_vue._data.network_error = response.status;
-				Plugins.dialog.component.data.network_error = response.status;
+				if (Plugins.dialog.content_vue) Plugins.dialog.content_vue.$data.network_error = response.status;
+				Plugins.dialog.component.$data.network_error = response.status;
 			}
 		}
 	});

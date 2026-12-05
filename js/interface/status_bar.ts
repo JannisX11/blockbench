@@ -2,9 +2,11 @@ import { createApp } from "vue";
 import { Blockbench } from "../api";
 import { openTouchKeyboardModifierMenu } from "./interface";
 import { isMac } from "./keyboard";
+import { CommonComponents } from "./vue_components";
 
 onVueSetup(function() {
 	Interface.status_bar.vue = createApp({
+		components: CommonComponents,
 		data() {return {
 			Prop,
 			isMobile: Blockbench.isMobile,
@@ -106,7 +108,7 @@ onVueSetup(function() {
 				>
 					<i class="material-icons">live_tv</i>
 				</div>
-				<div v-if="Format" v-html="getIconNode(Format.icon).outerHTML" v-bind:title="Format.name"></div>
+				<dynamic-icon v-if="Format" :icon="Format.icon" :title="Format.name" />
 				<div v-if="Prop.recording" v-html="getIconNode('fiber_manual_record').outerHTML" style="color: var(--color-close)" title="${tl('status_bar.recording')}"></div>
 
 
