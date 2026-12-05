@@ -965,7 +965,7 @@ export const BARS = {
 				}
 			},
 			component: {
-				data: {
+				data() {return {
 					items: BarItems,
 					currentBar: [],
 					search_term: '',
@@ -990,7 +990,7 @@ export const BARS = {
 							separator_code: '#'
 						}
 					]
-				},
+				}},
 				computed: {
 					searchedBarItems() {
 						var term = this.search_term.toLowerCase();

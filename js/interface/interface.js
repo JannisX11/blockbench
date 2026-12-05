@@ -437,15 +437,15 @@ export function setZoomLevel(mode) {
 		let offsetX = Timeline.vue.scroll_left + (body.clientWidth - Timeline.vue.head_width) / 2;
 		
 		if (mode == 'reset') {
-			let original_size = Timeline.vue._data.size
-			Timeline.vue._data.size = 200;
+			let original_size = Timeline.vue.$data.size
+			Timeline.vue.$data.size = 200;
 			
-			body.scrollLeft += (Timeline.vue._data.size - original_size) * (offsetX / original_size)
+			body.scrollLeft += (Timeline.vue.$data.size - original_size) * (offsetX / original_size)
 		} else {
 			let zoom = mode == 'in' ? 1.2 : 0.8;
-			let original_size = Timeline.vue._data.size
-			let updated_size = limitNumber(Timeline.vue._data.size * zoom, 10, 1000)
-			Timeline.vue._data.size = updated_size;
+			let original_size = Timeline.vue.$data.size
+			let updated_size = limitNumber(Timeline.vue.$data.size * zoom, 10, 1000)
+			Timeline.vue.$data.size = updated_size;
 			
 			body.scrollLeft += (updated_size - original_size) * (offsetX / original_size)
 		}
@@ -636,8 +636,7 @@ Blockbench.setProgress = function(progress, time = 0, bar) {
 
 onVueSetup(function() {
 	Interface.status_bar.vue = createApp({
-		el: '#status_bar',
-		data: {
+		data() {return {
 			Prop,
 			isMobile: Blockbench.isMobile,
 			streamer_mode: settings.streamer_mode.value,
@@ -653,7 +652,7 @@ onVueSetup(function() {
 			},
 			modifiers: Blockbench.isTouch && !Blockbench.isMobile && Pressing.overrides,
 			keyboard_menu_in_status_bar: Blockbench.isTouch && !Blockbench.isMobile
-		},
+		}},
 		methods: {
 			showContextMenu(event) {
 				Interface.status_bar.menu.show(event);
@@ -785,7 +784,7 @@ onVueSetup(function() {
 				<div id="status_progress" v-if="Prop.progress" v-bind:style="{width: Prop.progress*100+'%'}"></div>
 			</div>
 		`
-	})
+	}).mount('#status_bar');
 
 	Interface.addSuggestedModifierKey = (key, text) => {
 		Interface.status_bar.vue.modifier_keys[key].safePush(text);

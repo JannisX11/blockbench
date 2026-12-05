@@ -318,11 +318,11 @@ export class Collection {
 			part_order: ['form', 'component'],
 			form,
 			component: {
-				components: {VuePrismEditor},
-				data: {
+				// components: {VuePrismEditor},
+				data() {return {
 					content: getContentList(),
 					selected: []
-				} as PropertiesComponentData,
+				} as PropertiesComponentData},
 				methods: {
 					selectAll(this: PropertiesComponentData) {
 						for (let node of this.content) {

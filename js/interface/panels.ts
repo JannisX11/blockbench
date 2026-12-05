@@ -5,7 +5,7 @@ import { Interface, openTouchKeyboardModifierMenu, resizeWindow, updateInterface
 import {Toolbar} from './toolbars'
 import { Vue } from "../lib/libs";
 import { Blockbench } from "../api";
-import { createApp, nextTick, App, Component } from "vue";
+import { createApp, nextTick, Component } from "vue";
 
 interface PanelPositionData {
 	slot: PanelSlot
@@ -106,8 +106,8 @@ export class Panel extends EventSystem {
 	handle: HTMLElement
 	tab_bar: HTMLElement
 	form?: InputForm
-	vue?: App
-	inside_vue?: App
+	vue?: Vue.ComponentPublicInstance
+	inside_vue?: Vue.ComponentPublicInstance
 	toolbars: Toolbar[]
 	sidebar_resize_handle: HTMLElement
 	resize_handles?: HTMLElement
@@ -216,9 +216,12 @@ export class Panel extends EventSystem {
 					//updateInterfacePanels()
 				})
 			}
-			this.vue = this.inside_vue = createApp(data.component);
-			this.vue.mount(component_mount);
-			this.vue._container.classList.add('panel_vue_wrapper');
+			if (typeof data.component.data == 'object') {
+				data.component.data = () => data.component.data;
+			}
+			const vue_app = createApp(data.component);
+			this.vue = this.inside_vue = vue_app.mount(component_mount);
+			this.vue.$el.classList.add('panel_vue_wrapper');
 		}
 
 		if (!Blockbench.isMobile) {
@@ -1355,8 +1358,7 @@ export function setActivePanel(panel_id: string) {
 }
 
 export function setupMobilePanelSelector() {
-	Interface.PanelSelectorVue = createApp({
-		el: '#panel_selector_bar',
+	const app = createApp({
 		data() {return {
 			all_panels: Interface.Panels,
 			selected: null,
@@ -1408,7 +1410,8 @@ export function setupMobilePanelSelector() {
 					<i class="material-icons">keyboard</i>
 				</div>
 			</div>`
-	})
+	});
+	Interface.PanelSelectorVue = app.mount('#panel_selector_bar');
 }
 const global = {
 	Panel,

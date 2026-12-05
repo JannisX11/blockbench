@@ -62,12 +62,13 @@ StateMemory.init('color_picker_rgb', 'boolean')
 StateMemory.init('color_palette_locked', 'boolean')
 
 export const ColorPanel = {
+	palette: (saved_colors && saved_colors.palette instanceof Array) ? saved_colors.palette : palettes.default.slice(),
 	updateFromHsv: function() {
 		ColorPanel.panel.vue.editing_hsv = true;
 		ColorPanel.change({
-			h: ColorPanel.panel.vue._data.hsv.h,
-			s: ColorPanel.panel.vue._data.hsv.s/100,
-			v: ColorPanel.panel.vue._data.hsv.v/100
+			h: ColorPanel.panel.vue.$data.hsv.h,
+			s: ColorPanel.panel.vue.$data.hsv.s/100,
+			v: ColorPanel.panel.vue.$data.hsv.v/100
 		});
 	},
 	hexToHsv(hex) {
@@ -77,7 +78,7 @@ export const ColorPanel = {
 	},
 	addToHistory(color) {
 		color = color.toLowerCase();
-		var history = ColorPanel.panel.vue._data.history;
+		var history = ColorPanel.panel.vue.$data.history;
 		if (color == history[0]) return;
 
 		if (color.match(/#[a-f0-9]{6}/g)) {
@@ -106,7 +107,7 @@ export const ColorPanel = {
 	saveLocalStorages() {
 		localStorage.setItem('colors', JSON.stringify({
 			palette: ColorPanel.palette,
-			history: ColorPanel.panel.vue._data.history,
+			history: ColorPanel.panel.vue.$data.history,
 		}))
 	},
 	importPalette(file) {
@@ -549,7 +550,7 @@ Interface.definePanels(() => {
 		},
 		component: {
 			components: {ColorPickerNormal},
-			data: {
+			data() {return {
 				width: 100,
 				picker_height: 100,
 				picker_type: Settings.get('color_picker_style'),
@@ -573,7 +574,7 @@ Interface.definePanels(() => {
 				},
 				editing_hsv: false,
 				history: (saved_colors && saved_colors.history instanceof Array) ? saved_colors.history : []
-			},
+			}},
 			methods: {
 				colorPickerMenu(event) {
 					new Menu('color_picker_menu', [
@@ -782,7 +783,7 @@ Interface.definePanels(() => {
 			})
 		],
 		component: {
-			data: {
+			data() {return {
 				get main_color() {
 					return Panels.color.vue.main_color;
 				},
@@ -805,8 +806,8 @@ Interface.definePanels(() => {
 						this.second_color = color.toLowerCase().replace(/[^a-f0-9#]/g, '');
 					}
 				},
-				palette: (saved_colors && saved_colors.palette instanceof Array) ? saved_colors.palette : palettes.default.slice(),
-			},
+				palette: ColorPanel.palette
+			}},
 			methods: {
 				sortChoose() {
 					if (StateMemory.color_palette_locked) {
@@ -894,8 +895,6 @@ Interface.definePanels(() => {
 
 	Toolbars.palette.toPlace();
 	Toolbars.color_picker.toPlace();
-
-	ColorPanel.palette = ColorPanel.palette_panel.vue._data.palette;
 });
 
 // MARK: Actions
@@ -1126,11 +1125,11 @@ BARS.defineActions(function() {
 			return 1
 		},
 		get: function() {
-			return Math.round(ColorPanel.panel.vue._data.hsv.h);
+			return Math.round(ColorPanel.panel.vue.$data.hsv.h);
 		},
 		change: function(modify) {
-			var value = modify(ColorPanel.panel.vue._data.hsv.h);
-			ColorPanel.panel.vue._data.hsv.h = Math.clamp(value, this.settings.min, this.settings.max);
+			var value = modify(ColorPanel.panel.vue.$data.hsv.h);
+			ColorPanel.panel.vue.$data.hsv.h = Math.clamp(value, this.settings.min, this.settings.max);
 			ColorPanel.updateFromHsv();
 		}
 	})
@@ -1146,11 +1145,11 @@ BARS.defineActions(function() {
 			return 1
 		},
 		get: function() {
-			return Math.round(ColorPanel.panel.vue._data.hsv.s);
+			return Math.round(ColorPanel.panel.vue.$data.hsv.s);
 		},
 		change: function(modify) {
-			var value = modify(ColorPanel.panel.vue._data.hsv.s);
-			ColorPanel.panel.vue._data.hsv.s = Math.clamp(value, this.settings.min, this.settings.max);
+			var value = modify(ColorPanel.panel.vue.$data.hsv.s);
+			ColorPanel.panel.vue.$data.hsv.s = Math.clamp(value, this.settings.min, this.settings.max);
 			ColorPanel.updateFromHsv();
 		}
 	})
@@ -1166,11 +1165,11 @@ BARS.defineActions(function() {
 			return 1
 		},
 		get: function() {
-			return Math.round(ColorPanel.panel.vue._data.hsv.v);
+			return Math.round(ColorPanel.panel.vue.$data.hsv.v);
 		},
 		change: function(modify) {
-			var value = modify(ColorPanel.panel.vue._data.hsv.v);
-			ColorPanel.panel.vue._data.hsv.v = Math.clamp(value, this.settings.min, this.settings.max);
+			var value = modify(ColorPanel.panel.vue.$data.hsv.v);
+			ColorPanel.panel.vue.$data.hsv.v = Math.clamp(value, this.settings.min, this.settings.max);
 			ColorPanel.updateFromHsv();
 		}
 	})

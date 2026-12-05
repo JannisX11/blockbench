@@ -111,7 +111,7 @@ export const Outliner = {
 		{
 			id: 'search',
 			test(node) {
-				if (Outliner.vue._data.options.search_term == '') return true;
+				if (Outliner.vue.$data.options.search_term == '') return true;
 				return node.matchesFilter(Outliner.vue.search_term_lowercase);
 			}
 		},
@@ -896,8 +896,8 @@ BARS.defineActions(function() {
 		icon: 'search',
 		category: 'edit',
 		onChange(value) {
-			Outliner.vue._data.options.search_term = '';
-			Outliner.vue._data.search_enabled = value;
+			Outliner.vue.$data.options.search_term = '';
+			Outliner.vue.$data.search_enabled = value;
 			if (value) {
 				nextTick(() => {
 					document.getElementById('outliner_search_bar').firstChild.focus();

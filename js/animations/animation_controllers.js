@@ -1455,7 +1455,7 @@ Interface.definePanels(() => {
 		},
 		component: {
 			name: 'panel-animation-controllers',
-			components: {VuePrismEditor},
+			// components: {VuePrismEditor},
 			data() {return {
 				controller: null,
 				presets: AnimationController.presets,

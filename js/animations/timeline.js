@@ -143,14 +143,14 @@ export const Timeline = {
 				.css('top', rect.ay + 'px');
 			//Keyframes
 			var epsilon = 6;
-			let {channels} = Timeline.vue._data;
+			let {channels} = Timeline.vue.$data;
 			rect.ax -= epsilon;
 			rect.ay -= epsilon;
 			rect.bx += epsilon;
 			rect.by += epsilon;
 
-			var min_time = (rect.ax-Timeline.vue._data.head_width-8)/Timeline.vue._data.size;
-			var max_time = (rect.bx-Timeline.vue._data.head_width-8)/Timeline.vue._data.size;
+			var min_time = (rect.ax-Timeline.vue.$data.head_width-8)/Timeline.vue.$data.size;
+			var max_time = (rect.bx-Timeline.vue.$data.head_width-8)/Timeline.vue.$data.size;
 
 			Timeline.selected.empty()
 			for (var animator of Timeline.animators) {
@@ -194,7 +194,7 @@ export const Timeline = {
 			var body_inner = $('#timeline_body_inner').get(0)
 			let speed = 15;
 
-			var lef = mouse_pos.x - R.panel_offset[0] - body.scrollLeft - Timeline.vue._data.head_width;
+			var lef = mouse_pos.x - R.panel_offset[0] - body.scrollLeft - Timeline.vue.$data.head_width;
 			var rig = body.clientWidth - (mouse_pos.x - R.panel_offset[0] - body.scrollLeft);
 			if (lef < 0) body.scrollLeft = body.scrollLeft - speed;
 			if (rig < 0) body.scrollLeft = Math.clamp(body.scrollLeft + speed, 0, body_inner.clientWidth - body.clientWidth);
@@ -236,12 +236,12 @@ export const Timeline = {
 	},
 	setTime(seconds, editing) {
 		seconds = limitNumber(seconds, 0, 1000)
-		Timeline.vue._data.playhead = seconds
+		Timeline.vue.$data.playhead = seconds
 		Timeline.time = seconds
 		if (!editing) {
 			Timeline.setTimecode(seconds)
 		}
-		if (Timeline.getMaxLength() !== Timeline.vue._data.length) {
+		if (Timeline.getMaxLength() !== Timeline.vue.$data.length) {
 			Timeline.updateSize()
 		}
 		Timeline.revealTime(seconds)
@@ -279,8 +279,8 @@ export const Timeline = {
 		let body = document.getElementById('timeline_body');
 		if (!body) return;
 		var scroll = body.scrollLeft;
-		var playhead = time * Timeline.vue._data.size + 8;
-		if (playhead < scroll || playhead > scroll + document.getElementById('timeline_vue').clientWidth - Timeline.vue._data.head_width) {
+		var playhead = time * Timeline.vue.$data.size + 8;
+		if (playhead < scroll || playhead > scroll + document.getElementById('timeline_vue').clientWidth - Timeline.vue.$data.head_width) {
 			body.scrollLeft = playhead-16;
 		} else if (time == 0) {
 			body.scrollLeft = 0;
@@ -378,7 +378,7 @@ export const Timeline = {
 				if (Timeline.playing) Timeline.pause();
 				
 				let offset = e.clientX - $('#timeline_time').offset().left;
-				let time = Math.clamp(offset / Timeline.vue._data.size, 0, Infinity);
+				let time = Math.clamp(offset / Timeline.vue.$data.size, 0, Infinity);
 				let rounded = false;
 				if (!e.ctrlOrCmd && !Pressing.overrides.ctrl) {
 					time = Timeline.snapTime(time);
@@ -422,7 +422,7 @@ export const Timeline = {
 
 				convertTouchEvent(e);
 				let offset = e.clientX - $('#timeline_time').offset().left;
-				let time = Math.clamp(offset / Timeline.vue._data.size, 0, Infinity);
+				let time = Math.clamp(offset / Timeline.vue.$data.size, 0, Infinity);
 				let rounded = false;
 				if (!e.ctrlOrCmd && !Pressing.overrides.ctrl) {
 					time = Timeline.snapTime(time);
@@ -440,7 +440,7 @@ export const Timeline = {
 
 				convertTouchEvent(e);
 				let offset = e.clientX - $('#timeline_time').offset().left;
-				let time = Timeline.snapTime(offset / Timeline.vue._data.size)
+				let time = Timeline.snapTime(offset / Timeline.vue.$data.size)
 				
 				Animation.selected.setLength(time)
 				Timeline.revealTime(time)
@@ -450,7 +450,7 @@ export const Timeline = {
 
 				convertTouchEvent(e);
 				let offset = e.clientX - $('#timeline_time').offset().left;
-				let time = Timeline.snapTime(offset / Timeline.vue._data.size)
+				let time = Timeline.snapTime(offset / Timeline.vue.$data.size)
 				
 				if (Timeline.vue.onion_skin_time != time) {
 					Timeline.vue.onion_skin_time = time;
@@ -568,12 +568,12 @@ export const Timeline = {
 			} else if (is_zoom_gesture || Keybinds.extra.uv_editor_scroll_zoom.keybind.isTriggered(event)) {
 
 				let offset = $('#timeline_body_inner').offset()
-				let offsetX = event.clientX - offset.left - Timeline.vue._data.head_width;
+				let offsetX = event.clientX - offset.left - Timeline.vue.$data.head_width;
 				
 				var zoom = 1 - event.deltaY / (is_zoom_gesture ? 160 : 600)
-				let original_size = Timeline.vue._data.size
-				let updated_size = limitNumber(Timeline.vue._data.size * zoom, 10, 1000)
-				Timeline.vue._data.size = updated_size;
+				let original_size = Timeline.vue.$data.size
+				let updated_size = limitNumber(Timeline.vue.$data.size * zoom, 10, 1000)
+				Timeline.vue.$data.size = updated_size;
 				
 				body.scrollLeft += (updated_size - original_size) * (offsetX / original_size)
 
@@ -597,12 +597,12 @@ export const Timeline = {
 	},
 	getMaxLength() {
 		let width = (document.getElementById('timeline_vue')||0).clientWidth;
-		var max_length = (width-8) / Timeline.vue._data.size;
+		var max_length = (width-8) / Timeline.vue.$data.size;
 		if (Animation.selected) max_length = Math.max(max_length, Animation.selected.length)
 		Timeline.keyframes.forEach((kf) => {
 			max_length = Math.max(max_length, kf.time)
 		})
-		max_length = Math.max(max_length, Timeline.time) + width/2/Timeline.vue._data.size
+		max_length = Math.max(max_length, Timeline.time) + width/2/Timeline.vue.$data.size
 		return max_length;
 	},
 	updateSize() {
@@ -1317,7 +1317,7 @@ Interface.definePanels(() => {
 						let max, min;
 						let time_factor = 1;
 						if ((!e2.ctrlOrCmd && !e2.shiftKey) || time_stretching || !Timeline.vue.graph_editor_open) {
-							difference = Math.clamp(offset[0] / Timeline.vue._data.size, -256, 256);
+							difference = Math.clamp(offset[0] / Timeline.vue.$data.size, -256, 256);
 							[min, max] = dragging_range;
 							
 							if (time_stretching) {
@@ -1470,7 +1470,7 @@ Interface.definePanels(() => {
 								return;
 							}
 						}
-						let difference_time = Math.clamp(offset[0] / Timeline.vue._data.size, -256, 256);
+						let difference_time = Math.clamp(offset[0] / Timeline.vue.$data.size, -256, 256);
 						let difference_value = Math.clamp(-offset[1] / Timeline.vue.graph_size, -256, 256);
 						if (e2.shiftKey || Pressing.overrides.shift) {
 							if (lock_direction) {
@@ -2171,7 +2171,7 @@ BARS.defineActions(function() {
 		category: 'animation',
 		condition: {modes: ['animate']},
 		click: function () {
-			Timeline.vue._data.animators.purge();
+			Timeline.vue.$data.animators.purge();
 			unselectAllElements();
 		}
 	})
@@ -2198,7 +2198,7 @@ BARS.defineActions(function() {
 		children: function() {
 			let on = 'fas.fa-check-square';
 			let off = 'far.fa-square';
-			let {channels} = Timeline.vue._data;
+			let {channels} = Timeline.vue.$data;
 			let menu_list = [];
 			let used_animator_types = [BoneAnimator];
 			for (let animator of Timeline.animators) {
@@ -2263,7 +2263,7 @@ BARS.defineActions(function() {
 					name: setup.name,
 					icon: 'star_outline',
 					click() {
-						Timeline.vue._data.animators.purge();
+						Timeline.vue.$data.animators.purge();
 						unselectAllElements();
 						setup.animators.forEach(uuid => {
 							var ba = Animation.selected.animators[uuid]

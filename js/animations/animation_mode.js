@@ -1015,7 +1015,7 @@ Interface.definePanels(function() {
 		},
 		component: {
 			name: 'panel-placeholders',
-			components: {VuePrismEditor},
+			// components: {VuePrismEditor},
 			data() { return {
 				text: '',
 				buttons: []

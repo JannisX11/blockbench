@@ -1209,7 +1209,7 @@ BARS.defineActions(function() {
 			}
 		},
 		component: {
-			data: {
+			data() {return {
 				tab: 'installed',
 				page_tab: 'about',
 				search_term: '',
@@ -1222,7 +1222,7 @@ BARS.defineActions(function() {
 				isApp,
 				markerColors,
 				online: navigator.onLine
-			},
+			}},
 			computed: {
 				plugin_search() {
 					let search_name = this.search_term.toUpperCase();

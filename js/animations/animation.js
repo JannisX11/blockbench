@@ -223,8 +223,8 @@ export class Animation extends AnimationItem {
 			return key;
 		});
 		Timeline.clear();
-		Timeline.vue._data.markers = this.markers;
-		Timeline.vue._data.animation_length = this.length;
+		Timeline.vue.$data.markers = this.markers;
+		Timeline.vue.$data.animation_length = this.length;
 		Timeline.setTime(Timeline.time % this.length);
 		Animator.MolangParser.resetVariables();
 		this.selected = true;
@@ -267,7 +267,7 @@ export class Animation extends AnimationItem {
 		this.length = 0;
 		this.length = limitNumber(len, this.getMaxLength(), 1e4);
 		if (Animation.selected == this) {
-			Timeline.vue._data.animation_length = this.length;
+			Timeline.vue.$data.animation_length = this.length;
 			BarItems.slider_animation_length.update()
 		}
 	}
@@ -532,14 +532,14 @@ export class Animation extends AnimationItem {
 				snapping: {label: 'menu.animation.snapping', type: 'number', value: this.snapping, step: 1, min: 10, max: 500},
 			},
 			component: {
-				components: {VuePrismEditor},
-				data: {
+				// components: {VuePrismEditor},
+				data() {return {
 					anim_time_update: this.anim_time_update,
 					blend_weight: this.blend_weight,
 					start_delay: this.start_delay,
 					loop_delay: this.loop_delay,
 					loop_mode: this.loop
-				},
+				}},
 				methods: {
 					openMolangContextMenu(event, key, value) {
 						new Menu([
@@ -1644,8 +1644,8 @@ BARS.defineActions(function() {
 		icon: 'search',
 		category: 'edit',
 		onChange(value) {
-			Panels.animations.inside_vue._data.search_term = '';
-			Panels.animations.inside_vue._data.search_enabled = value;
+			Panels.animations.inside_vue.$data.search_term = '';
+			Panels.animations.inside_vue.$data.search_enabled = value;
 			if (value) {
 				nextTick(() => {
 					document.getElementById('animation_search_bar').firstChild.focus();

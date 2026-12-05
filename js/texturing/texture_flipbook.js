@@ -66,7 +66,7 @@ export const TextureAnimator = {
 		UVEditor.vue.updateTextureCanvas();
 		UVEditor.updateSelectionOutline(true);
 		let display_frame = TextureAnimator.isPlaying ? Texture.getDefault()?.currentFrame : maxFrame;
-		Interface.Panels.textures.inside_vue._data.currentFrame = display_frame;
+		Interface.Panels.textures.inside_vue.$data.currentFrame = display_frame;
 	},
 	reset() {
 		TextureAnimator.stop();
@@ -225,11 +225,11 @@ BARS.defineActions(function() {
 						docs: {type: 'info', label: 'dialog.animated_texture_editor.code_reference.docs', text: `[${docs.replace('https://', '').substring(0, 36)}...](${docs})`},
 					},
 					component: {
-						components: {VuePrismEditor},
-						data: {
+						// components: {VuePrismEditor},
+						data() {return {
 							text: text,
 							file_name: file_name
-						},
+						}},
 						methods: {
 							copyText() {
 								Clipbench.setText(this.text);

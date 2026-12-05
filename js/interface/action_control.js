@@ -1,8 +1,8 @@
 import { createApp, nextTick } from "vue";
 
 export const ActionControl = {
-	get open() {return ActionControl.vue._data.open},
-	set open(state) {ActionControl.vue._data.open = !!state},
+	get open() {return ActionControl.vue.$data.open},
+	set open(state) {ActionControl.vue.$data.open = !!state},
 	type: 'action_selector',
 	recently_used: [],
 	max_length: 32,
@@ -10,7 +10,7 @@ export const ActionControl = {
 	select(input) {
 		ActionControl.open = true;
 		open_interface = ActionControl;
-		ActionControl.vue._data.index = 0;
+		ActionControl.vue.$data.index = 0;
 		ActionControl.vue.updateSearch();
 		if (input) {
 			ActionControl.vue.search_input = input;
@@ -37,7 +37,7 @@ export const ActionControl = {
 		ActionControl.open = false;
 	},
 	confirm(e) {
-		var data = ActionControl.vue._data
+		var data = ActionControl.vue.$data
 		var action = data.list[data.index]
 		ActionControl.hide()
 		if (action) {
@@ -91,7 +91,7 @@ export const ActionControl = {
 		ActionControl.hide()
 	},
 	handleKeys(e) {
-		var data = ActionControl.vue._data
+		var data = ActionControl.vue.$data
 
 		if (e.altKey) {
 			ActionControl.vue.$forceUpdate()
@@ -158,9 +158,8 @@ BARS.defineActions(function() {
 		}
 	})
 
-	ActionControl.vue = createApp({
-		el: '#action_selector',
-		data: {
+	let app = createApp({
+		data() {return {
 			open: false,
 			search_input: '',
 			index: 0,
@@ -177,7 +176,7 @@ BARS.defineActions(function() {
 				'angle': 	{name: tl('menu.action_control.type.angle'), icon: 'videocam'},
 			},
 			list: []
-		},
+		}},
 		computed: {
 			search_type() {
 				if (this.search_input.search(/:/) > 0) {
@@ -445,7 +444,8 @@ BARS.defineActions(function() {
 				</div>
 			</dialog>
 		`
-	})
+	});
+	ActionControl.vue = app.mount('#action_selector');
 })
 
 Object.assign(window, {

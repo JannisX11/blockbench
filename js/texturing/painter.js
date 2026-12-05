@@ -2325,7 +2325,7 @@ BARS.defineActions(function() {
 			Outliner.elements.forEach(element => {
 				if (element.preview_controller.updatePixelGrid) element.preview_controller.updatePixelGrid(element);
 			})
-			Panels.color.picker.spectrum('set', ColorPanel.panel.vue._data.main_color);
+			Panels.color.picker.spectrum('set', ColorPanel.panel.vue.$data.main_color);
 			if (StateMemory.color_picker_rgb) {
 				BarItems.slider_color_red.update();
 				BarItems.slider_color_green.update();
@@ -3246,7 +3246,7 @@ BARS.defineActions(function() {
 		onChange(value, event) {
 			if (event instanceof PointerEvent) {
 				// Update preview outline
-				if (UVEditor.vue._data.mouse_coords.active) {
+				if (UVEditor.vue.$data.mouse_coords.active) {
 					UVEditor.vue.$forceUpdate();
 				} else {
 					Preview.selected.mousemove(event);

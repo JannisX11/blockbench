@@ -326,8 +326,8 @@ var codec = new Codec('project', {
 				model.animation_controllers.push(a);
 			})
 		}
-		if (Interface.Panels.variable_placeholders.inside_vue._data.text) {
-			model.animation_variable_placeholders = Interface.Panels.variable_placeholders.inside_vue._data.text;
+		if (Interface.Panels.variable_placeholders.inside_vue.$data.text) {
+			model.animation_variable_placeholders = Interface.Panels.variable_placeholders.inside_vue.$data.text;
 		}
 
 		if (Format.display_mode && Object.keys(Project.display_settings).length >= 1) {
@@ -530,7 +530,7 @@ var codec = new Codec('project', {
 			})
 		}
 		if (model.animation_variable_placeholders) {
-			Interface.Panels.variable_placeholders.inside_vue._data.text = model.animation_variable_placeholders;
+			Interface.Panels.variable_placeholders.inside_vue.$data.text = model.animation_variable_placeholders;
 		}
 		if (model.display !== undefined) {
 			DisplayMode.loadJSON(model.display)
@@ -831,10 +831,10 @@ var codec = new Codec('project', {
 		}
 		if (model.animation_variable_placeholders) {
 			let vue = Interface.Panels.variable_placeholders.inside_vue;
-			if (vue._data.text) {
-				vue._data.text = vue._data.text + '\n\n' + model.animation_variable_placeholders;
+			if (vue.$data.text) {
+				vue.$data.text = vue.$data.text + '\n\n' + model.animation_variable_placeholders;
 			} else {
-				vue._data.text = model.animation_variable_placeholders;
+				vue.$data.text = model.animation_variable_placeholders;
 			}
 		}
 		if (model.display !== undefined) {

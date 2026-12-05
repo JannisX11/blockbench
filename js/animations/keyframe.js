@@ -1270,7 +1270,7 @@ Interface.definePanels(function() {
 		],
 		component: {
 			name: 'panel-keyframe',
-			components: {VuePrismEditor},
+			// components: {VuePrismEditor},
 			data() { return {
 				keyframes: Timeline.selected,
 				channel_colors: {

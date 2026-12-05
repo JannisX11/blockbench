@@ -13,10 +13,10 @@ export function openMolangEditor(options: MolangEditorOptions, callback: ((resul
 		resizable: true,
 		width: 800,
 		component: {
-			components: {VuePrismEditor},
-			data: {
+			// components: {VuePrismEditor},
+			data() {return {
 				text: options.text
-			},
+			}},
 			methods: {
 				prettyPrint(this: VueData) {
 					this.text = this.text.replace(/;\s*(?!\n)/g, ';\n');

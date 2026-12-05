@@ -37,7 +37,7 @@ export class Mode extends KeybindItem {
 	hide_toolbars: boolean
 	hide_sidebars: boolean
 	hide_status_bar: boolean
-	vue?: Vue
+	vue?: Vue.ComponentPublicInstance
 
 	onSelect?: () => void
 	onUnselect?: () => void
@@ -75,8 +75,8 @@ export class Mode extends KeybindItem {
 			node.appendChild(mount);
 			document.getElementById('center').appendChild(node);
 
-			this.vue = createApp(data.component)
-			this.vue.mount(mount);
+			let app = createApp(data.component);
+			this.vue = app.mount(mount);
 		}
 	}
 	/**Selects the mode */
@@ -165,7 +165,7 @@ export const Modes = {
 	get id() {
 		return Mode.selected ? Mode.selected.id : ''
 	},
-	vue: null as Vue | null,
+	vue: null as Vue.ComponentPublicInstance | null,
 	selected: false as boolean | Mode,
 	previous_id: '',
 	options: {} as Record<string, Mode>,
@@ -195,8 +195,7 @@ export const Modes = {
 };
 onVueSetup(function() {
 	if (!Blockbench.isMobile) {
-		Modes.vue = createApp({
-			el: '#mode_selector',
+		let app = createApp({
 			data() {return {
 				options: Modes.options
 			}},
@@ -211,8 +210,10 @@ onVueSetup(function() {
 				Condition
 			}
 		})
+		console.log(document.getElementById('mode_selector'))
+		Modes.vue = app.mount('mode_selector');
 	} else {
-		document.getElementById('mode_selector').remove();
+		document.getElementById('mode_selector')?.remove();
 	}
 });
 

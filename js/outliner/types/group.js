@@ -826,10 +826,10 @@ BARS.defineActions(function() {
 				title: 'action.edit_bedrock_binding',
 				resizable: 'x',
 				component: {
-					components: {VuePrismEditor},
-					data: {
+					// components: {VuePrismEditor},
+					data() {return {
 						binding: Group.first_selected.bedrock_binding,
-					},
+					}},
 					methods: {
 						showPresetMenu(event) {
 							new Menu([

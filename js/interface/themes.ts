@@ -237,7 +237,7 @@ export class CustomTheme {
 				}
 			},
 			component: {
-				data: {
+				data() {return {
 					backup: '',
 					data: CustomTheme.data,
 					open_category: 'select',
@@ -247,9 +247,9 @@ export class CustomTheme {
 						repository: 'globe',
 						file: 'draft',
 					}
-				},
+				}},
 				components: {
-					VuePrismEditor
+					// VuePrismEditor
 				},
 				watch: {
 					'data.main_font'() {

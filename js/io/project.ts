@@ -843,8 +843,7 @@ onVueSetup(() => {
 		},
 		openSettings() {}
 	}
-	Interface.tab_bar = createApp({
-		el: '#tab_bar',
+	const vue_app = createApp({
 		data() {return {
 			projects: ModelProject.all,
 			drag_target_index: null,
@@ -1058,7 +1057,8 @@ onVueSetup(() => {
 				updateTabBarVisibility();
 			}
 		}
-	})
+	});
+	Interface.tab_bar = vue_app.mount('#tab_bar');
 
 	updateTabBarVisibility()
 })

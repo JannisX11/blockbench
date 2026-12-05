@@ -172,7 +172,6 @@ onVueSetup(async function() {
 	let slideshow_timer = 0;
 
 	StartScreen.vue = createApp({
-		el: '#start_screen',
 		components: {},
 		data() {return {
 			formats: Formats,
@@ -524,7 +523,7 @@ onVueSetup(async function() {
 				</content>
 			</div>
 		`
-	})
+	}).mount('#start_screen');
 
 	Blockbench.on('construct_format delete_format', () => {
 		StartScreen.vue.$forceUpdate();

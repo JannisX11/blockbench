@@ -1073,7 +1073,7 @@ export function loadDisp(key) {	//Loads The Menu and slider values, common for a
 		if (key == 'embedded') Project.display_settings[key].scale_pivot[1] = -0.5;
 	}
 	display_preview.force_locked_angle = false;
-	DisplayMode.vue._data.slot = Project.display_settings[key]
+	DisplayMode.vue.$data.slot = Project.display_settings[key]
 	DisplayMode.slot = Project.display_settings[key]
 	DisplayMode.updateDisplayBase();
 	Canvas.updateRenderSides();

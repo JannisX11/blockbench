@@ -2533,8 +2533,8 @@ BARS.defineActions(function() {
 		icon: 'search',
 		category: 'edit',
 		onChange(value) {
-			Panels.textures.inside_vue._data.search_term = '';
-			Panels.textures.inside_vue._data.search_enabled = value;
+			Panels.textures.inside_vue.$data.search_term = '';
+			Panels.textures.inside_vue.$data.search_enabled = value;
 			if (value) {
 				nextTick(() => {
 					document.getElementById('texture_search_bar').firstChild.focus();
@@ -2956,8 +2956,8 @@ Interface.definePanels(function() {
 			})
 		],
 		onResize() {
-			this.inside_vue._data.currentFrame += 1;
-			this.inside_vue._data.currentFrame -= 1;
+			this.inside_vue.$data.currentFrame += 1;
+			this.inside_vue.$data.currentFrame -= 1;
 		},
 		component: {
 			name: 'panel-textures',

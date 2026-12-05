@@ -40,7 +40,7 @@ declare namespace Interface {
 		menu: Menu
 		vue: Vue.Component
 	}
-	let tab_bar: Vue
+	let tab_bar: Vue.ComponentPublicInstance
 	const Panels: {
 		[key: string]: Panel
 	}
