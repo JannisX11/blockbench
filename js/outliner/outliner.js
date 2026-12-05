@@ -1243,7 +1243,7 @@ BARS.defineActions(function() {
 
 definePanels(function() {
 
-	var VueTreeItem = {
+	var VueTreeItem = defineComponent({
 		template: 
 		`<li class="outliner_node" v-bind:class="{ parent_li: node.children && node.children.length > 0}" v-bind:id="node.uuid" v-bind:style="{'--indentation': indentation}">` +
 			`<div
@@ -1254,8 +1254,7 @@ definePanels(function() {
 				@click="node.clickSelect($event, true)"
 				:style="{'--color-scope': getScopeColor(node)}"
 				:title="node.title"
-				@dblclick.stop.self="!node.locked && renameOutliner(node)"
-			>` +
+				@dblclick.stop.self="!node.locked && renameOutliner(node)">` +
 				//Opener
 				
 				`<i
@@ -1269,15 +1268,13 @@ definePanels(function() {
 				<input type="text" class="cube_name tab_target" :class="{locked: node.locked}" v-model="node.name" disabled>` +
 
 
-				`<dynamic-icon v-for="(btn, key) in node.buttons" :key="key"
-					v-if="Condition(btn, node) && (!btn.advanced_option || options.show_advanced_toggles || (btn.visibilityException && btn.visibilityException(node)) )"
-					class="outliner_toggle"
+				`<dynamic-icon v-for="(btn, key) in getToggleButtons()" :key="key"
 					:icon="getButtonIcon(btn, node)"
-					:class="getButtonClasses(btn, node)"
+					:add_class="getButtonClasses(btn, node)"
 					:title="getBtnTooltip(btn, node)"
 					:toggle="btn.id"
 					@click.stop
-				/>` +
+				></dynamic-icon>` +
 			'</div>' +
 			//Other Entries
 			'<ul v-if="node.children && node.isOpen">' +
@@ -1285,7 +1282,6 @@ definePanels(function() {
 				`<div class="outliner_line_guide" v-if="node.children && (node.type == 'group' ? node.constructor.selected.includes(node) : (node.selected && !node.parent.selected))"></div>` +
 			'</ul>' +
 		'</li>',
-		components: {'vue-tree-item': VueTreeItem},
 		props: {
 			options: Object,
 			node: {
@@ -1299,7 +1295,7 @@ definePanels(function() {
 		}},
 		computed: {
 			indentation() {
-				return limitNumber(this.depth, 0, (this.width-100) / 16);
+				return limitNumber(this.depth, 0, (this.options.width-100) / 16);
 			},
 			visible_children() {
 				return this.options.update_conditions && this.node.children.filter(Outliner.isNodeDisplayed);
@@ -1308,6 +1304,12 @@ definePanels(function() {
 		methods: {
 			isNodeDisplayed(node) {
 				return Outliner.isNodeDisplayed(node)
+			},
+			getToggleButtons() {
+				let {node, options} = this;
+				return this.node.buttons.filter(btn => {
+					return Condition(btn, node) && (!btn.advanced_option || options.show_advanced_toggles || (btn.visibilityException && btn.visibilityException(node)) )
+				})
 			},
 			getOutlinerNodeClasses(node) {
 				let classes = [];
@@ -1338,11 +1340,11 @@ definePanels(function() {
 			getButtonClasses: function (btn, node) {
 				let value = node.isIconEnabled(btn);
 				if (value === true) {
-					return ''
+					return 'outliner_toggle'
 				} else if (value === false) {
-					return 'icon_off';
+					return 'outliner_toggle icon_off';
 				} else {
-					return 'icon_alt';
+					return 'outliner_toggle icon_alt';
 				}
 			},
 			getBtnTooltip: function (btn, node) {
@@ -1370,7 +1372,7 @@ definePanels(function() {
 			renameOutliner,
 			Condition
 		}
-	};
+	});
 
 	function eventTargetToNode(target) {
 		if (!target) return [];
@@ -1427,11 +1429,13 @@ definePanels(function() {
 		growable: true,
 		resizable: true,
 		onResize() {
-			if (this.inside_vue) this.inside_vue.width = this.width;
+			if (this.vue) this.vue.options.width = this.width;
 		},
 		component: {
 			name: 'panel-outliner',
-			components: {'vue-tree-item': VueTreeItem},
+			configureApp(vue_app) {
+				vue_app.component('vue-tree-item', VueTreeItem);
+			},
 			data() { return {
 				root: Outliner.root,
 				search_enabled: false,

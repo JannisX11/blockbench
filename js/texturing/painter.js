@@ -2850,7 +2850,7 @@ BARS.defineActions(function() {
 			Outliner.elements.forEach(element => {
 				if (element.preview_controller.updatePixelGrid) element.preview_controller.updatePixelGrid(element);
 			})
-			Panels.color.picker.spectrum('set', ColorPanel.panel.vue.$data.main_color);
+			if (Panels.color.picker) Panels.color.picker.spectrum('set', ColorPanel.panel.vue.$data.main_color);
 			if (StateMemory.color_picker_rgb) {
 				BarItems.slider_color_red.update();
 				BarItems.slider_color_green.update();

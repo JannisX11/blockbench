@@ -1,3 +1,4 @@
+import { vSortable } from "./lib/sortable_vue";
 import { fs } from "./native_apis";
 
 export const PredicateOverrideEditor = {
@@ -119,6 +120,9 @@ export const PredicateOverrideEditor = {
 			title: 'action.predicate_overrides',
 			width: 750,
 			component: {
+				configureApp(app) {
+					app.use(vSortable)
+				},
 				data() {return {
 					overrides: [],
 					name: '',

@@ -207,41 +207,36 @@ onVueSetup(function() {
 			}},
 			methods: {
 				showModes() {
-					console.log(this.options)
 					let count = 0;
 					for (let key in this.options) {
-						console.log(this.options[key])
 						if (Condition(this.options[key].condition)) count++;
 					}
 					return count > 1;
+				},
+				availableModes() {
+					let result: Mode[] = [];
+					for (let key in this.options) {
+						let mode = this.options[key];
+						if (Condition(mode.condition)) {
+							result.push(mode);
+						}
+					}
+					return result;
 				},
 				Condition(mode: Mode) {
 					return Condition(mode.condition);
 				}
 			},
-			computed: {
-				availableModes() {
-					let result: Record<string, Mode> = {};
-					for (let key in this.options) {
-						let mode = this.options[key];
-						if (Condition(mode.condition)) {
-							result[key] = mode;
-						}
-					}
-					return result;
-				}
-			},
 			template: `
-				Hello
-					<li
-						v-for="(mode, key) in availableModes"
-						:class="{selected: mode.selected}"
-						:key="key"
-						@mousedown="mode.select()"
-					>
-						<dynamic-icon :icon="mode.icon"></dynamic-icon>
-						{{ mode.name }}
-					</li>
+				<li
+					v-for="mode in availableModes()"
+					:class="{selected: mode.selected}"
+					:key="mode.id"
+					@mousedown="mode.select()"
+				>
+					<dynamic-icon :icon="mode.icon"></dynamic-icon>
+					{{ mode.name }}
+				</li>
 			`
 		})
 		Modes.vue = app.mount('#mode_selector');

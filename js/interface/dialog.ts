@@ -91,6 +91,7 @@ function buildComponent(dialog: Dialog) {
 	}
 	// dialog.component.name = 'dialog-content'
 	let vue_app = createApp(dialog.component);
+	if (dialog.component.configureApp) dialog.component.configureApp(vue_app);
 	setupGlobalComponents(vue_app);
 	dialog.content_vue = vue_app.mount(mount);
 }
@@ -896,8 +897,8 @@ export class ShapelessDialog extends Dialog {
 		this.object = Interface.createElement('div', {id: this.id, class: 'shapeless_dialog'});
 
 		if (this.component) {
-			// this.component.name = 'dialog-content';
 			const vue_app = createApp(this.component);
+			if (this.component.configureApp) this.component.configureApp(vue_app);
 			setupGlobalComponents(vue_app);
 			this.content_vue = vue_app.mount(this.object, true);
 		}

@@ -1344,11 +1344,11 @@
 		margin-top: 0;
 	}
 
-	.bar.flex > .prism-editor-component {
+	.bar.flex > .molang_input {
 		width: 20px;
 		flex-grow: 1;
 	}
-	.molang_input.prism-editor-component {
+	.molang_input {
 		caret-color: var(--color-text);
 		min-height: 0;
 	}
@@ -1395,7 +1395,7 @@
 	}
 
 /* Placeholders */
-	#panel_variable_placeholders .prism-editor-component {
+	#panel_variable_placeholders .molang_input {
 		flex-shrink: 1;
 		flex-grow: 1;
 		height: 50%;
@@ -2086,7 +2086,7 @@
 .controller_state_section_title > .text_button:first-of-type {
 	margin-left: auto;
 }
-.controller_state > .prism-editor-component:focus-within {
+.controller_state > .molang_input:focus-within {
 	width: calc(200% + 20px);
 	box-shadow: 0 0 0 1px var(--color-accent);
 }
@@ -2113,7 +2113,7 @@
 .controller_transition .bb-select {
 	flex-grow: 1;
 }
-.controller_transition .prism-editor-component {
+.controller_transition .molang_input {
 	width: calc(100% - 110px);
 }
 .controller_particle:not(:last-child),

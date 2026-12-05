@@ -6,18 +6,10 @@ import Prism from 'prismjs'
 import 'prismjs/components/prism-json'
 import GIF from './gif'
 import vSortable from 'vue-sortable'
-import Sortable from 'sortablejs'
 import {marked} from 'marked'
 import { APNGencoder } from './canvas2apng'
 import DOMPurify from 'dompurify'
 import * as Vue from 'vue'
-
-/*Vue.use(vSortable)
-Vue.directive('sortable', {
-    inserted: function (el, binding) {
-        new Sortable(el, binding.value || {})
-    }
-})*/
 
 const THREE = Object.assign({}, threejs);
 
@@ -29,6 +21,7 @@ export {
     $ as jQuery,
     Vue,
     JSZip,
+    vSortable,
     Prism,
     marked,
     APNGencoder,
@@ -41,6 +34,7 @@ const global = {
     $,
     Vue,
     JSZip,
+    vSortable,
     Prism,
     marked,
     APNGencoder,

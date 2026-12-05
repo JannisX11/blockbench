@@ -10,7 +10,11 @@ export const ActionControl = {
 	get open(): boolean {
 		return ActionControl.vue.$data.open
 	},
-	set open(state) {ActionControl.vue.$data.open = !!state},
+	set open(state) {
+		if (ActionControl.vue.open == !!state) return;
+		ActionControl.vue.open = !!state;
+		document.getElementById('action_selector').style.display = state ? 'block' : 'none';
+	},
 	type: 'action_selector',
 	recently_used: [],
 	max_length: 32,
@@ -436,29 +440,27 @@ BARS.defineActions(function() {
 			}
 		},
 		template: `
-			<dialog id="action_selector">
-				<div class="tool" ref="search_type_menu" @click="openTypeMenu($event)">
-					<dynamic-icon :icon="search_types[search_type] ? search_types[search_type].icon : 'fullscreen'" />
-				</div>
-				<input type="text" v-model="search_input" inputmode="search" @input="e => search_input = e.target.value" autocomplete="off" autosave="off" autocorrect="off" spellcheck="false" autocapitalize="off">
-				<i class="material-icons" id="action_search_bar_icon" @click="search_input = ''">{{ search_input ? 'clear' : 'search' }}</i>
-				<div v-if="search_type" class="action_selector_type_overlay">{{ search_type }}:</div>
-				<div id="action_selector_list">
-					<ul>
-						<li v-for="(item, i) in list"
-							:class="{selected: i === index}"
-							:title="item.description"
-							@click="click(item, $event)"
-							@mousemove="index = i"
-						>
-							<dynamic-icon :icon="item.icon" :color="item.color" />
-							<span>{{ item.name }}</span>
-							<label class="keybinding_label">{{ item.keybind_label || (item.keybind ? item.keybind.label : '') }}</label>
-						</li>
-					</ul>
-					<div class="small_text" v-if="list[index]">{{ subtext() }}</div>
-				</div>
-			</dialog>
+			<div class="tool" ref="search_type_menu" @click="openTypeMenu($event)">
+				<dynamic-icon :icon="search_types[search_type] ? search_types[search_type].icon : 'fullscreen'" />
+			</div>
+			<input type="text" v-model="search_input" inputmode="search" @input="e => search_input = e.target.value" autocomplete="off" autosave="off" autocorrect="off" spellcheck="false" autocapitalize="off">
+			<i class="material-icons" id="action_search_bar_icon" @click="search_input = ''">{{ search_input ? 'clear' : 'search' }}</i>
+			<div v-if="search_type" class="action_selector_type_overlay">{{ search_type }}:</div>
+			<div id="action_selector_list">
+				<ul>
+					<li v-for="(item, i) in list"
+						:class="{selected: i === index}"
+						:title="item.description"
+						@click="click(item, $event)"
+						@mousemove="index = i"
+					>
+						<dynamic-icon :icon="item.icon" :color="item.color" />
+						<span>{{ item.name }}</span>
+						<label class="keybinding_label">{{ item.keybind_label || (item.keybind ? item.keybind.label : '') }}</label>
+					</li>
+				</ul>
+				<div class="small_text" v-if="list[index]">{{ subtext() }}</div>
+			</div>
 		`
 	});
 	ActionControl.vue = app.mount('#action_selector');

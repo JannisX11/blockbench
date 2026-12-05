@@ -164,17 +164,14 @@ export const DynamicIcon = defineComponent({
 
     render() {
         const node = Blockbench.getIconNode(this.icon, this.color);
-
         return h(
             node.tagName.toLowerCase(),
             {
-                class: node.className,
+                class: [node.className, this.$attrs.add_class, this.$attrs.class],
                 src: node.getAttribute('src') ?? undefined,
                 style: {
                     color: node.style.color
                 },
-
-                // replaces Vue 2's this.$listeners
                 ...this.$attrs
             },
             node.textContent

@@ -4282,14 +4282,22 @@ definePanels(function() {
 				filterMeshFaces(element) {
 					let keys = Object.keys(element.faces);
 					if (keys.length > 2000) {
-						let result = {};
+						keys = [];
 						element.getSelectedFaces().forEach(key => {
-							result[key] = element.faces[key];
+							keys.push(key);
 						})
-						return result;
-					} else {
-						return element.faces;
 					}
+					let copy = {};
+					for (let fkey of keys) {
+						let face = element.faces[fkey]
+						if (face.vertices.length > 2 &&
+							(this.display_uv !== 'selected_faces' || this.mode == 'paint' || this.isFaceSelected(element, fkey)) &&
+							face.getTexture() == this.texture
+						) {
+							copy[fkey] = face;
+						}
+					}
+					return copy;
 				},
 				isScalingAvailable() {
 					let element = this.mappable_elements[0];
@@ -5147,7 +5155,6 @@ definePanels(function() {
 								<template v-if="element.type == 'mesh'">
 									<div class="mesh_uv_face uv_face"
 										v-for="(face, key) in filterMeshFaces(element)" :key="element.uuid + ':' + key"
-										v-if="face.vertices.length > 2 && (display_uv !== 'selected_faces' || mode == 'paint' || isFaceSelected(element, key)) && face.getTexture() == texture"
 										:class="{selected: isFaceSelected(element, key)}"
 										@mousedown.prevent="dragFace(element, key, $event)"
 										@touchstart.prevent="dragFace(element, key, $event)"

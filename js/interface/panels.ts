@@ -222,10 +222,10 @@ export class Panel extends EventSystem {
 			if (typeof data.component.data == 'object') {
 				data.component.data = () => data.component.data;
 			}
-			const vue_app = createApp(data.component);
-			this.vue_app = vue_app;
-			setupGlobalComponents(vue_app);
-			this.vue = vue_app.mount(component_mount);
+			this.vue_app = createApp(data.component);
+			if (data.component.configureApp) data.component.configureApp(this.vue_app);
+			setupGlobalComponents(this.vue_app);
+			this.vue = this.vue_app.mount(component_mount);
 			component_mount.classList.add('panel_vue_wrapper');
 		}
 

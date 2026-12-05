@@ -6,6 +6,7 @@ import { colorDistance } from "../util/util";
 import ColorPickerNormal from "./ColorPickerNormal.vue";
 import ColorPickerWheel from "./ColorPickerWheel.vue";
 import { definePanels } from "../interface/panels.ts";
+import { vSortable } from "../lib/sortable_vue.ts";
 
 //
 StateMemory.init('color_palettes', 'array')
@@ -813,6 +814,9 @@ definePanels(() => {
 			})
 		],
 		component: {
+			configureApp(app) {
+				app.use(vSortable)
+			},
 			data() {return {
 				get main_color() {
 					return Panels.color.vue.main_color;

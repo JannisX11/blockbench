@@ -1,3 +1,4 @@
+import { vSortable } from "../lib/sortable_vue";
 import { clipboard, nativeImage } from "../native_apis";
 
 export const TextureAnimator = {
@@ -349,6 +350,9 @@ BARS.defineActions(function() {
 					}
 				},
 				component: {
+					configureApp(app) {
+						app.use(vSortable)
+					},
 					data() {return {
 						frames: splitIntoFrames(),
 						frame_index: 0,

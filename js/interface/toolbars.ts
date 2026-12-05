@@ -1,4 +1,4 @@
-
+import { vSortable } from '../lib/sortable_vue';
 
 /**
  * Toolbars are UI elements that are usually constantly displayed on screen, e. g inside a panel, and can hold any number of BarItems, including Actions, Tools, BarSelects etc.
@@ -689,6 +689,9 @@ export const BARS = {
 				}
 			},
 			component: {
+				configureApp(app) {
+					app.use(vSortable)
+				},
 				data() {return {
 					items: BarItems,
 					currentBar: [],
@@ -840,6 +843,7 @@ export const BARS = {
 		}
 		// On mobile, the variable height of the top toolbar can shift the UI
 		if (Blockbench.isMobile) TickUpdates.interface = true;
+		if (Modes.vue) Modes.vue.$forceUpdate();
 	}
 }
 

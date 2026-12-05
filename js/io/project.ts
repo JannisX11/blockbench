@@ -388,7 +388,7 @@ export class ModelProject {
 			Project.unselect();
 			Blockbench.addFlag('switching_project');
 		} else {
-			Interface.tab_bar.$data.new_tab.visible = false;
+			Interface.tab_bar.new_tab.visible = false;
 		}
 
 		this.loadEditorState();
@@ -569,7 +569,7 @@ export class ModelProject {
 			} else if (ModelProject.all.length) {
 				ModelProject.all[Math.clamp(index, 0, ModelProject.all.length-1)].select();
 			} else {
-				Interface.tab_bar.$data.new_tab.visible = true;
+				Interface.tab_bar.new_tab.visible = true;
 				Interface.tab_bar.$data.new_tab.select();
 				selectNoProject();
 			}
@@ -903,7 +903,7 @@ onVueSetup(() => {
 		getDisplayName() {return this.name},
 		close: () => {
 			if (ModelProject.all.length) {
-				Interface.tab_bar.$data.new_tab.visible = false;
+				Interface.tab_bar.new_tab.visible = false;
 				let project = ModelProject.all.find(project => project.uuid == Interface.tab_bar.$data.last_opened_project) ||
 								ModelProject.all.last();
 				if (project) project.select();

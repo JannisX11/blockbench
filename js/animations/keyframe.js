@@ -4,6 +4,7 @@ import { markerColors } from "../marker_colors";
 import { clipboard } from "../native_apis";
 import { invertMolang, processMolangReturn } from "../util/molang";
 import { openMolangEditor } from "./molang_editor";
+import { MolangCodeMirror } from './molang_codemirror_component'
 
 export class KeyframeDataPoint {
 	constructor(keyframe) {
@@ -1329,7 +1330,7 @@ definePanels(function() {
 		],
 		component: {
 			name: 'panel-keyframe',
-			// components: {VuePrismEditor},
+			components: {'molang-code-mirror': MolangCodeMirror},
 			data() { return {
 				keyframes: Timeline.selected,
 				channel_colors: {
@@ -1552,13 +1553,23 @@ definePanels(function() {
 					let test = MolangAutocomplete.KeyframeContext.autocomplete(text, position);
 					return test;
 				},
+				getDataPointPropertiesToDisplay(data_point) {
+					let copy = {};
+					for (let key in data_point.constructor.properties) {
+						let property = data_point.constructor.properties[key];
+						if (property.exposed != false && Condition(property.condition, data_point)) {
+							copy[key] = property;
+						}
+					}
+					return copy;
+				},
 				tl,
 				Condition
 			},
 			computed: {
 				channel() {
-					var channel = false;
-					for (var kf of this.keyframes) {
+					let channel = false;
+					for (let kf of this.keyframes) {
 						if (channel === false) {
 							channel = kf.channel
 						} else if (channel !== kf.channel) {
@@ -1566,6 +1577,7 @@ definePanels(function() {
 							break;
 						}
 					}
+					if (this.channel_colors.x == 'a') return 'rotation';
 					return channel;
 				},
 				firstKeyframe() {
@@ -1584,9 +1596,7 @@ definePanels(function() {
 				<div>
 					<div class="toolbar_wrapper keyframe"></div>
 
-					<template v-if="channel != false">
-
-						<div id="keyframe_type_label">
+						<div id="keyframe_type_label" v-if="channel != false">
 							<label>{{ tl('panel.keyframe.type', [getKeyframeInfos()]) }}</label>
 							<div
 								class="in_list_button"
@@ -1598,7 +1608,7 @@ definePanels(function() {
 							</div>
 						</div>
 
-						<ul class="list" :style="{overflow: firstKeyframe.data_points.length > 1 ? 'auto' : 'visible'}">
+						<ul class="list" :style="{overflow: firstKeyframe.data_points.length > 1 ? 'auto' : 'visible'}" v-if="channel != false">
 
 							<div v-for="(data_point, data_point_i) of firstKeyframe.data_points" class="keyframe_data_point">
 
@@ -1616,15 +1626,12 @@ definePanels(function() {
 										id="keyframe_bar_uniform_scale"
 									>
 										<label>${ tl('generic.all') }</label>
-										<vue-prism-editor 
-											class="molang_input keyframe_input tab_target"
+										<molang-code-mirror
 											v-model="data_point['x_string']"
 											@change="updateInput('uniform', $event, data_point_i)"
 											@contextmenu="openMolangContextMenu('uniform', $event, data_point['x_string'], data_point_i)"
 											language="molang"
 											:autocomplete="autocomplete"
-											:ignoreTabKey="true"
-											:line-numbers="false"
 										/>
 									</div>
 								</template>
@@ -1632,23 +1639,19 @@ definePanels(function() {
 
 								<template v-else>
 									<div
-										v-for="(property, key) in data_point.constructor.properties"
-										v-if="property.exposed != false && Condition(property.condition, data_point)"
+										v-for="(property, key) in getDataPointPropertiesToDisplay(data_point)"
 										class="bar flex"
 										:id="'keyframe_bar_' + property.name"
 									>
 										<label :class="{[channel_colors[key]]: true, slidable_input: property.type == 'molang', axis: !!channel_colors[key]}" @mousedown="slideValue(key, $event, data_point_i)" @touchstart="slideValue(key, $event, data_point_i)">{{ property.label }}</label>
-										<vue-prism-editor 
+										<molang-code-mirror
 											v-if="property.type == 'molang'"
-											class="molang_input keyframe_input tab_target"
 											v-model="data_point[key+'_string']"
 											@change="updateInput(key, $event, data_point_i)"
 											@focus="focusAxis(key)"
 											@contextmenu="openMolangContextMenu(key, $event, data_point[key+'_string'], data_point_i)"
 											language="molang"
 											:autocomplete="autocomplete"
-											:ignoreTabKey="true"
-											:line-numbers="false"
 										/>
 										<input
 											type="checkbox"
@@ -1674,7 +1677,6 @@ definePanels(function() {
 								</template>
 							</div>
 						</ul>
-					</template>
 				</div>
 			`
 		}
@@ -1682,7 +1684,7 @@ definePanels(function() {
 
 	let keyframe_edit_value;
 	function isTarget(target) {
-		return target?.classList?.contains('keyframe_input') || target?.parentElement?.parentElement?.classList?.contains('keyframe_input');
+        return target?.closest?.('.keyframe_input');
 	}
 	document.addEventListener('focus', event => {
 		if (isTarget(event.target)) {

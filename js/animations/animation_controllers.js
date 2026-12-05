@@ -6,6 +6,7 @@ import { Easings } from '../lib/easing';
 import { markerColors } from '../marker_colors';
 import { nextTick } from 'vue';
 import { definePanels } from '../interface/panels';
+import { vSortable } from '../lib/sortable_vue';
 
 export class AnimationControllerState {
 	constructor(controller, data = 0) {
@@ -1466,6 +1467,9 @@ definePanels(() => {
 		component: {
 			name: 'panel-animation-controllers',
 			// components: {VuePrismEditor},
+			configureApp(app) {
+				app.use(vSortable)
+			},
 			data() {return {
 				controller: null,
 				presets: AnimationController.presets,
