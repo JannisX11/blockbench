@@ -1243,7 +1243,7 @@ BARS.defineActions(function() {
 
 definePanels(function() {
 
-	var VueTreeItem = defineComponent({
+	var VueTreeItem = {
 		template: 
 		`<li class="outliner_node" v-bind:class="{ parent_li: node.children && node.children.length > 0}" v-bind:id="node.uuid" v-bind:style="{'--indentation': indentation}">` +
 			`<div
@@ -1285,6 +1285,7 @@ definePanels(function() {
 				`<div class="outliner_line_guide" v-if="node.children && (node.type == 'group' ? node.constructor.selected.includes(node) : (node.selected && !node.parent.selected))"></div>` +
 			'</ul>' +
 		'</li>',
+		components: {'vue-tree-item': VueTreeItem},
 		props: {
 			options: Object,
 			node: {
@@ -1369,9 +1370,7 @@ definePanels(function() {
 			renameOutliner,
 			Condition
 		}
-	});
-	VueTreeItem.name = 'vue-tree-item';
-	let comp = defineComponent(VueTreeItem);
+	};
 
 	function eventTargetToNode(target) {
 		if (!target) return [];
@@ -1432,6 +1431,7 @@ definePanels(function() {
 		},
 		component: {
 			name: 'panel-outliner',
+			components: {'vue-tree-item': VueTreeItem},
 			data() { return {
 				root: Outliner.root,
 				search_enabled: false,
@@ -1707,20 +1707,18 @@ definePanels(function() {
 				}
 			},
 			template: `
-				<div>
-					<search-bar id="outliner_search_bar" class="panel_search_bar"
-						v-if="search_enabled" v-model="options.search_term"
-						@input="updateSearch()" onfocusout="Panels.outliner.vue.updateSearch()"
-					/>
-					<ul id="cubes_list"
-						class="list mobile_scrollbar"
-						@contextmenu.stop.prevent="openMenu($event)"
-						@mousedown="dragNode($event)"
-						@touchstart="dragNode($event)"
-					>
-						<vue-tree-item v-for="item in filtered_root" :node="item" :depth="0" :options="options" :key="item.uuid"></vue-tree-item>
-					</ul>
-				</div>
+				<search-bar id="outliner_search_bar" class="panel_search_bar"
+					v-if="search_enabled" v-model="options.search_term"
+					@input="updateSearch()" onfocusout="Panels.outliner.vue.updateSearch()"
+				/>
+				<ul id="cubes_list"
+					class="list mobile_scrollbar"
+					@contextmenu.stop.prevent="openMenu($event)"
+					@mousedown="dragNode($event)"
+					@touchstart="dragNode($event)"
+				>
+					<vue-tree-item v-for="item in filtered_root" :node="item" :depth="0" :options="options" :key="item.uuid"></vue-tree-item>
+				</ul>
 			`
 		},
 		menu: new Menu([
@@ -1745,7 +1743,7 @@ definePanels(function() {
 			'element_colors',
 			'outliner_toggle'
 		])
-	})
+	});
 	Blockbench.onUpdateTo('5.0.0', () => {
 		Toolbars.outliner.remove('add_cube');
 		Toolbars.outliner.remove('add_mesh');

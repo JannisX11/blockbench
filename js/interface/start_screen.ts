@@ -219,7 +219,7 @@ onVueSetup(async function() {
 		slideshow_last: any
 		slideshow_autoplay: boolean
 	}
-	StartScreen.vue = createApp({
+	const vue_app = createApp({
 		el: '#start_screen',
 		components: CommonComponents,
 		data() {return {
@@ -603,7 +603,9 @@ onVueSetup(async function() {
 				</content>
 			</div>
 		`
-	}).mount('#start_screen');
+	});
+	vue_app.config.compilerOptions.isCustomElement = tag => tag == 'content';
+	StartScreen.vue = vue_app.mount('#start_screen');
 
 	Blockbench.on('construct_format', () => {
 		StartScreen.vue.$forceUpdate();

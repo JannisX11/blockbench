@@ -695,6 +695,9 @@ definePanels(() => {
 			computed: {
 				selected_color() {
 					return this.second_color_selected ? this.second_color : this.main_color;
+				},
+				displayed_history() {
+					return this.history.filter((color, i) => (i || color != this.main_color));
 				}
 			},
 			watch: {
@@ -739,7 +742,7 @@ definePanels(() => {
 							<input type="text" v-model="color_code" @focusout="validateMainColor()">
 							<div id="color_history">
 								<li
-									v-for="(color, i) in history" v-if="i || color != main_color"
+									v-for="color in displayed_history"
 									:key="color"
 									:style="{'background-color': color}"
 									:title="color"

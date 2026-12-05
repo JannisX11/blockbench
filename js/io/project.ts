@@ -10,6 +10,7 @@ import { Property } from "../util/property";
 import { silentReject, wait } from "../util/util";
 import { editUVSizeDialog } from "../uv/uv_size";
 import { ModelFormat } from "./format";
+import { setupGlobalComponents } from "../interface/vue_components";
 
 interface ModelProjectOptions {
 	format?: ModelFormat
@@ -564,7 +565,6 @@ export class ModelProject {
 			if (last_selected && last_selected !== this) {
 				last_selected.select();
 			} else if (!last_selected) {
-				// @ts-expect-error
 				Interface.tab_bar.openNewTab();
 			} else if (ModelProject.all.length) {
 				ModelProject.all[Math.clamp(index, 0, ModelProject.all.length-1)].select();
@@ -1142,6 +1142,7 @@ onVueSetup(() => {
 			}
 		}
 	});
+	setupGlobalComponents(vue_app);
 	Interface.tab_bar = vue_app.mount('#tab_bar');
 
 	updateTabBarVisibility()

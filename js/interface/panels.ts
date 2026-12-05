@@ -3,9 +3,8 @@ import { EventSystem } from "../util/event_system";
 import { InputForm } from "./form";
 import { Interface, openTouchKeyboardModifierMenu, resizeWindow, updateInterface } from "./interface";
 import {Toolbar} from './toolbars'
-import { Vue } from "../lib/libs";
 import { Blockbench } from "../api";
-import { createApp, nextTick, Component, ComponentOptions, ComponentPublicInstance } from "vue";
+import { createApp, nextTick, Component, ComponentOptions, ComponentPublicInstance, App } from "vue";
 import { CustomMenuItem } from "./menu";
 import { setupGlobalComponents } from "./vue_components";
 
@@ -110,8 +109,8 @@ export class Panel extends EventSystem {
 	handle: HTMLElement
 	tab_bar: HTMLElement
 	form?: InputForm
-	vue?: ComponentPublicInstance
-	inside_vue?: ComponentPublicInstance<any>
+	vue?: ComponentPublicInstance<any>
+	vue_app?: App
 	toolbars: Toolbar[]
 	sidebar_resize_handle: HTMLElement
 	resize_handles?: HTMLElement
@@ -205,7 +204,7 @@ export class Panel extends EventSystem {
 			data.component.mounted = function() {
 				nextTick(() => {
 
-					let toolbar_wrappers = this.$el.querySelectorAll('.toolbar_wrapper');
+					let toolbar_wrappers = component_mount.querySelectorAll('.toolbar_wrapper');
 					toolbar_wrappers.forEach((wrapper: HTMLElement) => {
 						let id = wrapper.getAttribute('toolbar');
 						let toolbar = scope.toolbars.find(toolbar => toolbar.id == id);
@@ -224,9 +223,10 @@ export class Panel extends EventSystem {
 				data.component.data = () => data.component.data;
 			}
 			const vue_app = createApp(data.component);
+			this.vue_app = vue_app;
 			setupGlobalComponents(vue_app);
-			this.vue = this.inside_vue = vue_app.mount(component_mount);
-			this.vue.$el.classList.add('panel_vue_wrapper');
+			this.vue = vue_app.mount(component_mount);
+			component_mount.classList.add('panel_vue_wrapper');
 		}
 
 		if (!Blockbench.isMobile) {
@@ -600,6 +600,9 @@ export class Panel extends EventSystem {
 	}
 	set open_attached_panel(panel: Panel | undefined) {
 		this.position_data.open_tab = (panel && panel != this) ? panel.id : undefined;
+	}
+	get inside_vue() {
+		return this.vue;
 	}
 	dispatchEvent(event_name: PanelEvent, data: any): void {
 		super.dispatchEvent(event_name, data);

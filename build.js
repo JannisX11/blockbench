@@ -133,7 +133,11 @@ const config = {
             file: isApp ? 'desktop.ts' : 'web.ts'
         }),
         createJsonPlugin('.bbkeymap', 'bbkeymap'),
-        vuePlugin(),
+        vuePlugin({
+            compilerOptions: {
+                isCustomElement: (tag) => ['content'].includes(tag)
+            }
+        }),
         glsl({
             minify
         }),
