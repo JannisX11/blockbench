@@ -787,8 +787,8 @@ export class Cube extends OutlinerElement {
 			function calcAutoUV(fkey, dimension_axes, world_directions) {
 				let size = dimension_axes.map(axis => scope.size(axis));
 				let face = scope.faces[fkey];
-				size[0] = Math.abs(size[0]);
-				size[1] = Math.abs(size[1]);
+				size[0] = Math.roundTo(Math.abs(size[0]), 2);
+				size[1] = Math.roundTo(Math.abs(size[1]), 2);
 				let sx = face.uv[0];
 				let sy = face.uv[1];
 				let previous_size = face.uv_size;
@@ -910,13 +910,13 @@ export class Cube extends OutlinerElement {
 			let difference = modify(before) - before;
 			if (negative) difference *= -1;
 
+			if (Format.integer_size) {
+				difference = (Math.round(before + difference*2) - before) / 2;
+			}
+
 			let from = center - (before/2) - difference;
 			let to = center + (before/2) + difference;
 
-			if (Format.integer_size) {
-				from = Math.round(from-this.from[axis])+this.from[axis];
-				to = Math.round(to-this.to[axis])+this.to[axis];
-			}
 			this.from[axis] = from;
 			this.to[axis] = to;
 			if (from > to && !(settings.negative_size.value || allow_negative)) {
@@ -1084,10 +1084,27 @@ new Property(Cube, 'boolean', 'rescale', {
 new Property(Cube, 'boolean', 'locked');
 new Property(Cube, 'boolean', 'shade', {
 	default: true,
-	condition: {features: ['java_cube_shading_properties']},
+	condition: {features: ['java_cube_shading_properties'], method: () => !Format.java_cube_shade_direction_override},
 	inputs: {
 		element_panel: {
 			input: {label: 'switches.shade', type: 'checkbox'},
+		}
+	}
+});
+new Property(Cube, 'enum', 'shade_direction_override', {
+	default: '',
+	condition: {features: ['java_cube_shading_properties', 'java_cube_shade_direction_override']},
+	inputs: {
+		element_panel: {
+			input: {label: 'cube.shade_direction_override', description: 'cube.shade_direction_override.desc', type: 'select', options: {
+				'': 'generic.none',
+				north: 'face.north',
+				south: 'face.south',
+				west: 'face.west',
+				east: 'face.east',
+				up: 'face.up',
+				down: 'face.down',
+			}},
 		}
 	}
 });
@@ -1553,8 +1570,6 @@ new NodePreviewController(Cube, {
 		this.dispatchEvent('update_painting_grid', {element: cube});
 	},
 	viewportRectangleOverlap(element, {projectPoint, rect_start, rect_end, preview}) {
-		if (BarItems.selection_mode.value != 'object' && Format.meshes && preview.selection.old_selected.find(el => el instanceof Mesh)) return;
-
 		let {mesh} = element;
 		let vector = Reusable.vec2;
 		var adjustedFrom = element.from.slice();
@@ -1605,56 +1620,75 @@ BARS.defineActions(function() {
 		icon: 'add_box',
 		category: 'edit',
 		condition: () => Modes.edit,
-		click: function () {
-			
-			Undo.initEdit({outliner: true, elements: [], selection: true});
-			var base_cube = new Cube({
-				autouv: (settings.autouv.value ? 1 : 0)
-			}).init()
-			if (!base_cube.box_uv) base_cube.mapAutoUV()
-			let group = getCurrentGroup();
-			if (group) {
-				base_cube.addTo(group)
-				base_cube.scope = group.scope;
-				if (settings.inherit_parent_color.value) base_cube.color = group.color;
-			}
-
-			if (Texture.all.length && Format.single_texture) {
-				for (var face in base_cube.faces) {
-					base_cube.faces[face].texture = Texture.getDefault().uuid
+		click() {
+			let color = Math.floor(Math.random() * markerColors.length);
+			function add(amended, options) {
+				Undo.initEdit({outliner: true, elements: [], selection: true}, amended);
+				var base_cube = new Cube({
+					autouv: (settings.autouv.value ? 1 : 0),
+					color
+				}).init()
+				if (!base_cube.box_uv) base_cube.mapAutoUV()
+				let group = getCurrentGroup();
+				if (group) {
+					base_cube.addTo(group)
+					base_cube.scope = group.scope;
+					if (settings.inherit_parent_color.value) base_cube.color = group.color;
 				}
-				UVEditor.loadData()
-			}
-			if (Format.bone_rig) {
-				var pos1 = group ? group.origin.slice() : [0, 0, 0];
-				let size = Settings.get('default_cube_size');
-				if (size % 2 == 0) {
-					base_cube.extend({
-						from:[ pos1[0] - size/2, pos1[1] - 0,    pos1[2] - size/2 ],
-						to:[   pos1[0] + size/2, pos1[1] + size, pos1[2] + size/2 ],
-						origin: pos1.slice()
-					})
+
+				if (Texture.all.length && Format.single_texture) {
+					for (let face in base_cube.faces) {
+						base_cube.faces[face].texture = Texture.getDefault().uuid
+					}
+					UVEditor.loadData()
+				}
+				let size = options.width;
+				if (Format.bone_rig) {
+					let pos1 = group ? group.origin.slice() : [0, 0, 0];
+					if (size <= 1) {
+						base_cube.extend({
+							from:[ pos1[0], pos1[1], pos1[2] ],
+							to:[   pos1[0]+size, pos1[1]+size, pos1[2]+size ],
+							origin: pos1.slice()
+						})
+					} else {
+						base_cube.extend({
+							from:[ pos1[0] - size/2, pos1[1] - 0,    pos1[2] - size/2 ],
+							to:[   pos1[0] + size/2, pos1[1] + size, pos1[2] + size/2 ],
+							origin: pos1.slice()
+						})
+					}
 				} else {
 					base_cube.extend({
-						from:[ pos1[0], pos1[1], pos1[2] ],
-						to:[   pos1[0]+size, pos1[1]+size, pos1[2]+size ],
-						origin: pos1.slice()
+						to: [ size, size, size ],
 					})
 				}
+
+				unselectAllElements()
+				base_cube.select()
+				Canvas.updateView({elements: [base_cube], element_aspects: {transform: true, geometry: true, faces: true}})
+				Undo.finishEdit('Add cube', {outliner: true, elements: Outliner.selected, selection: true});
+				Blockbench.dispatchEvent( 'add_cube', {object: base_cube} )
+
+				Vue.nextTick(function() {
+					if (settings.create_rename.value) {
+						base_cube.rename()
+					}
+				})
+				return base_cube
 			}
+			add(false, {width: Settings.get('default_cube_size')});
 
-			unselectAllElements()
-			base_cube.select()
-			Canvas.updateView({elements: [base_cube], element_aspects: {transform: true, geometry: true, faces: true}})
-			Undo.finishEdit('Add cube', {outliner: true, elements: Outliner.selected, selection: true});
-			Blockbench.dispatchEvent( 'add_cube', {object: base_cube} )
-
-			nextTick(function() {
-				if (settings.create_rename.value) {
-					base_cube.rename()
-				}
+			Undo.amendEdit({
+				width: {
+					label: 'panel.element.size',
+					type: 'num_slider',
+					value: Settings.get('default_cube_size'),
+					min: 1, max: 64, interval_type: 'position'
+				},
+			}, result => {
+				add(true, result);
 			})
-			return base_cube
 		}
 	})
 

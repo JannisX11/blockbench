@@ -41,7 +41,9 @@ const SAFE_APIS = [
 	'string_decoder',
 	'querystring',
 	'constants',
-	'buffer'
+	'buffer',
+	'stream',
+	'perf_hooks'
 ];
 const REQUESTABLE_APIS = [
 	'fs',
@@ -214,7 +216,7 @@ delete window.require;
 
 /**
  * Revoke the permissions of a plugin
- * @param plugin 
+ * @param plugin
  * @returns List of revoked permissions
  * @private
  */
@@ -288,6 +290,20 @@ export function openDevTools() {
 	currentwindow.webContents.openDevTools();
 }
 
+try {
+	if (process.argv.includes('--isolated')) {
+		Object.assign(window.localStorage, {
+			getItem() {return null},
+			setItem() {},
+			removeItem() {}
+		});
+	}
+} catch (err) {
+	console.error(err);
+}
+
+// @ts-ignore
+window.Settings = {get(arg) {console.error("Settings.get was accessed too early:", arg)}};
 
 const global = {
 	openDevTools,
@@ -297,5 +313,8 @@ const global = {
 declare global {
 	const openDevTools: typeof global.openDevTools
 	const SystemInfo: typeof global.SystemInfo
+	interface Window {
+		SystemInfo: typeof global.SystemInfo | null
+	}
 }
 Object.assign(window, global);

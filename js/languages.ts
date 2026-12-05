@@ -1,3 +1,4 @@
+import ar from '../lang/ar.json';
 import cz from '../lang/cz.json';
 import de from '../lang/de.json';
 import en from '../lang/en.json';
@@ -12,6 +13,7 @@ import pt from '../lang/pt.json';
 import pt_br from '../lang/pt_br.json';
 import ru from '../lang/ru.json';
 import sv from '../lang/sv.json';
+import th from '../lang/th.json';
 import tr from '../lang/tr.json';
 import uk from '../lang/uk.json';
 import vi from '../lang/vi.json';
@@ -20,25 +22,27 @@ import zh_tw from '../lang/zh_tw.json';
 
 type Language = Record<string, string>;
 export const data: Record<string, Language> = {
-	cz: cz,
-	de: de,
-	en: en,
-	es: es,
-	fr: fr,
-	it: it,
-	ja: ja,
-	ko: ko,
-	nl: nl,
-	pl: pl,
-	pt: pt,
-	pt_br: pt_br,
-	ru: ru,
-	sv: sv,
-	tr: tr,
-	uk: uk,
-	vi: vi,
-	zh: zh,
-	zh_tw: zh_tw,
+	ar,
+	cz,
+	de,
+	en,
+	es,
+	fr,
+	it,
+	ja,
+	ko,
+	nl,
+	pl,
+	pt,
+	pt_br,
+	ru,
+	sv,
+	th,
+	tr,
+	uk,
+	vi,
+	zh,
+	zh_tw,
 };
 
 // @ts-ignore
@@ -93,6 +97,7 @@ export const Language = {
 	code: 'en',
 	options: {
 		en: 'English',
+		ar: 'العربية - Arabic',
 		cz: 'Čeština - Czech',
 		de: 'Deutsch - German',
 		es: 'Espa\u00F1ol - Spanish',
@@ -106,6 +111,7 @@ export const Language = {
 		pt_br: 'Português (Brasil) - Portuguese (Brazil)',
 		ru: '\u0440\u0443\u0441\u0441\u043A\u0438\u0439 - Russian',
 		sv: 'Svenska - Swedish',
+		th: 'ภาษาไทย - Thai',
 		tr: 'Türkçe - Turkish',
 		uk: 'Українська - Ukrainian',
 		vi: 'Tiếng việt - Vietnamese',

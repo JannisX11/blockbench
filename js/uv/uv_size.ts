@@ -1,5 +1,5 @@
 
-export function setProjectResolution(width: number, height: number, modify_uv: boolean = false) {
+function adjustProjectResolution(width: number, height: number, modify_uv: boolean = false) {
 	if (Project.texture_width / width != Project.texture_width / height) {
 		modify_uv = false;
 	}
@@ -35,7 +35,7 @@ export function setProjectResolution(width: number, height: number, modify_uv: b
 	}
 }
 
-export function adjustElementUVToResolution(multiplier: ArrayVector2, elements = Outliner.elements, textures?: Texture[]) {
+function adjustElementUVToResolution(multiplier: ArrayVector2, elements = Outliner.elements, textures?: Texture[]) {
 	for (let element of elements) {
 		if ('faces' in element == false) continue;
 		if (element instanceof Mesh) {
@@ -181,7 +181,7 @@ export function editUVSizeDialog(options: {texture?: Texture, project?: boolean}
 		darken: false,
 		form: {
 			target: {label: 'dialog.edit_uv_size.target', type: 'info', text: target_text},
-			adjust: {type: 'select', label: 'dialog.edit_uv_size.adjust', options: adjust_options},
+			adjust: {type: 'select', label: 'dialog.edit_uv_size.adjust', options: adjust_options, value: Project.box_uv ? 'keep' : 'adjust_uv', condition: () => Format.edit_mode},
 			target_size: {type: 'vector', label: 'Target UV Size', dimensions: 2, value: old_size, linked_ratio: true, min: 1, step: 1, force_step: true},
 			preset: {type: 'buttons', label: ' ', buttons: [
 				'dialog.edit_uv_size.preset.original',
@@ -217,7 +217,7 @@ export function editUVSizeDialog(options: {texture?: Texture, project?: boolean}
 				];
 				changeElementUVs(multiplier, result.adjust == 'adjust_scale');
 			} else {
-				Canvas.updateView({elements: Outliner.elements, element_aspects: {uv: true, transform: true, geometry: true}});
+				revertElementChanges();
 			}
 			UVEditor.loadData();
 		},
@@ -232,3 +232,16 @@ export function editUVSizeDialog(options: {texture?: Texture, project?: boolean}
 		}
 	}).show();
 }
+
+export const UVSizeUtil = {
+	adjustProjectResolution,
+	adjustElementUVToResolution,
+	editUVSizeDialog
+}
+const global = {
+	UVSizeUtil
+};
+declare global {
+	const UVSizeUtil: typeof global.UVSizeUtil
+}
+Object.assign(window, global);

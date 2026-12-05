@@ -1,3 +1,4 @@
+import { definePanels } from "../interface/panels";
 import { markerColors } from "../marker_colors";
 import { dragHelper } from "../util/drag_helper";
 
@@ -464,7 +465,7 @@ export const Timeline = {
 			if (Timeline.dragging_playhead) {
 				delete Timeline.dragging_playhead;
 				Interface.removeSuggestedModifierKey('ctrl', 'modifier_actions.drag_without_snapping');
-				Timeline.pause();
+				if (Timeline.playing) Timeline.pause();
 
 			} else if (Timeline.dragging_endbracket) {
 				Undo.finishEdit('Change Animation Length')
@@ -479,9 +480,9 @@ export const Timeline = {
 		//Enter Time
 		let timestamp = Panels.timeline.node.querySelector('#timeline_timestamp');
 		addEventListeners(timestamp, 'click', e => {
-			if ($('#timeline_timestamp').attr('contenteditable') == 'true') return;
+			if ($('#timeline_timestamp').attr('contenteditable') == 'plaintext-only') return;
 
-			$('#timeline_timestamp').attr('contenteditable', true).focus().select()
+			$('#timeline_timestamp').attr('contenteditable', 'plaintext-only').focus().select()
 			var times = $('#timeline_timestamp').text().split(':')
 			while (times.length < 3) {
 				times.push('00')
@@ -535,9 +536,9 @@ export const Timeline = {
 		//Enter Frame
 		let framenumber = Panels.timeline.node.querySelector('#timeline_framenumber');
 		framenumber.addEventListener('click', e => {
-			if ($('#timeline_framenumber').attr('contenteditable') == 'true') return;
+			if ($('#timeline_framenumber').attr('contenteditable') == 'plaintext-only') return;
 
-			$('#timeline_framenumber').attr('contenteditable', true).trigger('focus');
+			$('#timeline_framenumber').attr('contenteditable', 'plaintext-only').trigger('focus');
 			document.execCommand('selectAll');
 		})
 		addEventListeners(framenumber, 'focusout keydown', e => {
@@ -608,10 +609,6 @@ export const Timeline = {
 	updateSize() {
 		Timeline.vue.updateTimecodes();
 	},
-	updateScroll(e) {
-		$('.channel_head').css('left', scroll_amount+'px')
-		$('#timeline_time').css('left', -scroll_amount+'px')
-	},
 	unselect(e) {
 		if (!Animation.selected) return;
 		Timeline.keyframes.forEach((kf) => {
@@ -654,36 +651,39 @@ export const Timeline = {
 	loop() {
 		if (!Animation.selected) return;
 
-		let max_length = Animation.selected.length || 1e3;
+		const animation = Animation.selected;
+		let max_length = animation.length || 1e3;
 		let max_time = Timeline.custom_range[1] || max_length;
 		let new_time;
-		if (Animation.selected && Animation.selected.anim_time_update) {
-			new_time = Animator.MolangParser.parse(Animation.selected.anim_time_update);
+		if (animation && animation.anim_time_update && settings.preview_anim_time_update.value) {
+			new_time = Animator.MolangParser.parse(animation.anim_time_update);
 		}
 		if (new_time == undefined || new_time <= Timeline.time) {
 			new_time = Animator.MolangParser.parse('query.anim_time + query.delta_time')
 		}
 		let time = Timeline.time + (new_time - Timeline.time) * (Timeline.playback_speed/100)
-		if (Animation.selected.loop == 'hold') {
+		if (animation.loop == 'hold') {
 			time = Math.clamp(time, Timeline.custom_range[0], max_time);
 		}
 		Timeline.last_frame_timecode = performance.now();
 
 		if (time < max_time) {
 			Timeline.setTime(time);
+			Animator.preview(true);
 		} else {
-			if (Animation.selected.loop == 'loop' || BarItems.looped_animation_playback.value) {
+			if (animation.loop == 'loop' || BarItems.looped_animation_playback.value) {
 				Timeline.setTime(Timeline.custom_range[0]);
-			} else if (Animation.selected.loop == 'once') {
+				Animator.preview(true);
+			} else if (animation.loop == 'once') {
 				Timeline.setTime(Timeline.custom_range[0]);
-				Animator.preview()
-				Timeline.pause()
-			} else if (Animation.selected.loop == 'hold') {
+				Animator.preview(false);
+				Timeline.pause();
+			} else if (animation.loop == 'hold') {
 				Timeline.setTime(max_time);
-				Timeline.pause()
+				Animator.preview(false);
+				Timeline.pause();
 			}
 		}
-		Animator.preview(true);
 	},
 	pause() {
 		Animator.preview();
@@ -783,7 +783,14 @@ export const Timeline = {
 	])
 }
 
-Interface.definePanels(() => {
+StateMemory.init("timeline_channels", "object", {
+	rotation: true,
+	position: true,
+	scale: true,
+	hide_empty: false,
+});
+
+definePanels(() => {
 	function eventTargetToAnimator(target) {
 		let target_node = target;
 		let i = 0;
@@ -867,12 +874,7 @@ Interface.definePanels(() => {
 				onion_skin_selectable: BarItems.animation_onion_skin.value,
 				onion_skin_time: 0,
 
-				channels: {
-					rotation: true,
-					position: true,
-					scale: true,
-					hide_empty: false,
-				}
+				channels: StateMemory.timeline_channels
 			}},
 			computed: {
 				graph_editor_animator() {
@@ -1232,8 +1234,9 @@ Interface.definePanels(() => {
 					addEventListeners(document, 'mouseup touchend', off, {passive: false});
 				},
 				dragKeyframes(clicked, e1) {
-					convertTouchEvent(e1);
 					if (e1.target.classList.contains('keyframe_bezier_handle')) return;
+					if (e1.button > 0) return;
+					convertTouchEvent(e1);
 					let dragging_range;
 					let dragging_restriction;
 					let originalValue;
@@ -1423,6 +1426,7 @@ Interface.definePanels(() => {
 					addEventListeners(document, 'mouseup touchend', off);
 				},
 				dragBezierHandle(clicked, side, e1) {
+					if (e1.button > 0) return;
 					convertTouchEvent(e1);
 					let values_changed;
 					let is_setup = false;
@@ -1549,11 +1553,10 @@ Interface.definePanels(() => {
 					addEventListeners(document, 'mouseup touchend', off);
 				},
 				slideGraphAmplify(e1, anchor_side) {
+					if (e1.button > 0) return;
 					convertTouchEvent(e1);
 					let original_values = {};
 					let values_changed;
-					let dragging_range;
-					let previousValue;
 					let is_setup = false;
 					let keyframes = this.graph_editor_animator[this.graph_editor_channel].filter(kf => kf.selected);
 					let original_range = this.getSelectedGraphRange();
@@ -1562,8 +1565,6 @@ Interface.definePanels(() => {
 
 					function setup() {
 						Undo.initEdit({keyframes});
-						dragging_range = [Infinity, 0];
-						previousValue = 0;
 						values_changed = false;
 						Timeline.dragging_keyframes = true;
 						is_setup = true;
@@ -1736,7 +1737,7 @@ Interface.definePanels(() => {
 									@dblclick.prevent="marker.propertiesDialog()"
 									v-on:click="marker.callPlayhead()"
 								>
-									<i class="material-icons icon">sports_score</i>
+									<i class="material-icons icon">beenhere</i>
 									<div class="tooltip" v-if="marker.name">{{ marker.name }}</div>
 								</div>
 							</div>
@@ -1782,7 +1783,7 @@ Interface.definePanels(() => {
 									</div>
 								</div>
 								<div class="animator_channel_bar"
-									v-bind:style="{width: (size*length + head_width)+'px'}"
+									v-bind:style="graph_editor_open ? {} : {width: (size*length + head_width)+'px'}"
 									v-for="(channel_options, channel) in animator.channels"
 									v-if="animator.expanded && channels[channel] != false && Condition(channel_options.condition, animator) && (!channels.hide_empty || animator[channel].length)"
 								>
@@ -2214,6 +2215,7 @@ BARS.defineActions(function() {
 						icon: channels[id] != false ? on : off,
 						click() {
 							channels[id] = channels[id] == false;
+							StateMemory.save('timeline_channels');
 						}
 					})
 				}
@@ -2221,7 +2223,10 @@ BARS.defineActions(function() {
 			return [
 				...menu_list,
 				'_',
-				{name: 'action.timeline_focus.hide_empty', icon: channels.hide_empty ? on : off, click() {channels.hide_empty	 = !channels.hide_empty}},
+				{name: 'action.timeline_focus.hide_empty', icon: channels.hide_empty ? on : off, click() {
+					Vue.set(channels, 'hide_empty', !channels.hide_empty);
+					StateMemory.save('timeline_channels');
+				}},
 			]
 		}
 	})

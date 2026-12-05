@@ -5,6 +5,7 @@ import { Filesystem } from '../file_system';
 import { Easings } from '../lib/easing';
 import { markerColors } from '../marker_colors';
 import { nextTick } from 'vue';
+import { definePanels } from '../interface/panels';
 
 export class AnimationControllerState {
 	constructor(controller, data = 0) {
@@ -111,7 +112,16 @@ export class AnimationControllerState {
 		if (data.particles instanceof Array) {
 			this.particles.empty();
 			data.particles.forEach(particle => {
-				this.particles.push(JSON.parse(JSON.stringify(particle)));
+				this.particles.push(structuredClone(particle));
+				if (isApp && particle.file && fs.existsSync(particle.file)) {
+					try {
+						Blockbench.read([particle.file], {}, (files) => {
+							Animator.loadParticleEmitter(particle.file, files[0].content);
+						})
+					} catch (err) {
+						console.log('Could not load particle effect for', particle.file)
+					}
+				}
 			})
 		}
 		if (data.sounds instanceof Array) {
@@ -163,10 +173,10 @@ export class AnimationControllerState {
 		for (let key in AnimationControllerState.properties) {
 			AnimationControllerState.properties[key].copy(this, copy)
 		}
-		copy.animations = JSON.parse(JSON.stringify(copy.animations));
-		copy.transitions = JSON.parse(JSON.stringify(copy.transitions));
-		copy.particles = JSON.parse(JSON.stringify(copy.particles));
-		copy.sounds = JSON.parse(JSON.stringify(copy.sounds));
+		copy.animations = structuredClone(copy.animations);
+		copy.transitions = structuredClone(copy.transitions);
+		copy.particles = structuredClone(copy.particles);
+		copy.sounds = structuredClone(copy.sounds);
 		return copy;
 	}
 	compileForBedrock() {
@@ -1438,7 +1448,7 @@ SharedActions.add('duplicate', {
 	}
 })
 
-Interface.definePanels(() => {
+definePanels(() => {
 	let panel = new Panel('animation_controllers', {
 		icon: 'account_tree',
 		condition: {modes: ['animate'], features: ['animation_controllers'], method: () => AnimationController.selected},
@@ -1640,6 +1650,9 @@ Interface.definePanels(() => {
 					this.controller.states.splice(Math.min(event.newIndex, max_index), 0, item);
 					Undo.finishEdit('Reorder animation controller states');
 				},
+				clearDragData(transfer) {
+					transfer.setData('Text', '');
+				},
 				getStateName(uuid) {
 					let state = this.controller.states.find(s => s.uuid == uuid);
 					return state ? state.name : '';
@@ -1813,7 +1826,7 @@ Interface.definePanels(() => {
 									extensions: ['png'],
 									type: 'Particle Texture',
 									readtype: 'image',
-									startpath: effect.config.preview_texture || path
+									startpath: effect.config.preview_texture || path.replace(/\.json$/i, '')
 								}, function(files) {
 									effect.config.preview_texture = isApp ? files[0].path : files[0].content;
 									effect.config.updateTexture();
@@ -1825,7 +1838,7 @@ Interface.definePanels(() => {
 								extensions: ['png'],
 								type: 'Particle Texture',
 								readtype: 'image',
-								startpath: effect.config.preview_texture || path
+								startpath: effect.config.preview_texture || path.replace(/\.json$/i, '')
 							}, (files) => {
 								effect.config.preview_texture = isApp ? files[0].path : files[0].content;
 								effect.config.updateTexture();
@@ -2013,7 +2026,7 @@ Interface.definePanels(() => {
 						></div>
 					</div>
 
-					<ul v-if="controller && controller.states.length" v-sortable="{onUpdate: sortStates, touchStartThreshold: 20, animation: 160, handle: '.controller_state_title_bar'}">
+					<ul v-if="controller && controller.states.length" v-sortable="{onUpdate: sortStates, setData: clearDragData, touchStartThreshold: 20, animation: 160, handle: '.controller_state_title_bar'}">
 						<li v-for="state in controller.states" :key="state.uuid"
 							class="controller_state"
 							:class="{selected: controller.selected_state == state, folded: state.folded, initial_state: controller.initial_state == state.uuid}"
@@ -2043,7 +2056,7 @@ Interface.definePanels(() => {
 
 									<div class="text_button" @click.stop="addAnimationButton(state, $event)"><i class="icon fa fa-plus"></i></div>
 								</div>
-								<ul v-if="!state.fold.animations" v-sortable="{onUpdate(event) {sortAnimation(state, event)}, animation: 160, handle: '.controller_item_drag_handle'}">
+								<ul v-if="!state.fold.animations" v-sortable="{onUpdate(event) {sortAnimation(state, event)}, setData: clearDragData, animation: 160, handle: '.controller_item_drag_handle'}">
 									<li v-for="(animation, i) in state.animations" :key="animation.uuid" class="controller_animation">
 										<div class="controller_item_drag_handle"></div>
 										<div class="tool" title="" @click="openAnimationMenu(state, state.animations[i], $event.target)"><i class="material-icons">movie</i></div>
@@ -2095,9 +2108,9 @@ Interface.definePanels(() => {
 											<label>${tl('timeline.pre_effect_script')}</label>
 											<vue-prism-editor
 												class="molang_input animation_controller_text_input tab_target"
-												v-model="state.particles[i].script"
+												v-model="state.particles[i].pre_effect_script"
 												language="molang"
-												@contextmenu.stop="openMolangContextMenu($event, state, state.particles[i], 'script')"
+												@contextmenu.stop="openMolangContextMenu($event, state, state.particles[i], 'pre_effect_script')"
 												:autocomplete="autocomplete"
 												:ignoreTabKey="true"
 												:line-numbers="false"
@@ -2178,7 +2191,7 @@ Interface.definePanels(() => {
 									<div class="text_button" @click.stop="addTransitionButton(state, $event)"><i class="icon fa fa-plus"></i></div>
 								</div>
 								<template v-if="!state.fold.transitions">
-									<ul v-sortable="{onUpdate(event) {sortTransition(state, event)}, animation: 160, handle: '.controller_item_drag_handle'}">
+									<ul v-sortable="{onUpdate(event) {sortTransition(state, event)}, setData: clearDragData, animation: 160, handle: '.controller_item_drag_handle'}">
 										<li v-for="(transition, i) in state.transitions" :key="transition.uuid" :uuid="transition.uuid" class="controller_transition"">
 											<div class="controller_item_drag_handle" :style="{'--color-marker': connections.colors[transition.uuid]}"></div>
 											<div class="bb-select" @click="openTransitionMenu(state, state.transitions[i], $event)">{{ getStateName(state.transitions[i].target) }}</div>

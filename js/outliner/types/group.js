@@ -1,4 +1,5 @@
 import { nextTick } from "vue";
+import { definePanels } from "../../interface/panels";
 
 export class Group extends OutlinerNode {
 	constructor(data, uuid) {
@@ -107,7 +108,7 @@ export class Group extends OutlinerNode {
 		}
 
 		//Select / Unselect Children
-		if (allSelected && (event.which === 1 || event instanceof TouchEvent)) {
+		if (allSelected && (event.which === 1 || isTouchEvent(event))) {
 			//Select Only Group, unselect Children
 			this.forEachChild(child => {
 				child.unselect();
@@ -300,7 +301,7 @@ export class Group extends OutlinerNode {
 		}
 		this.remove(false);
 		if (undo) {
-			all_groups.empty();
+			all_groups.remove(this);
 			Undo.finishEdit('Resolve group');
 		}
 		return array;
@@ -362,7 +363,8 @@ export class Group extends OutlinerNode {
 		return this;
 	}
 	duplicate() {
-		var copy = this.getChildlessCopy(false)
+		var copy = this.getChildlessCopy(false);
+		Clipbench.duplicate_map.set(this, copy);
 		delete copy.parent;
 		if (this.getTypeBehavior('unique_name')) copy.temp_data.old_name = this.name;
 		Property.resetUniqueValues(Group, copy);
@@ -629,6 +631,9 @@ new NodePreviewController(Group, {
 
 		this.dispatchEvent('update_transform', {group});
 	},
+	updateVisibility(element) {
+		this.dispatchEvent('update_visibility', {element});
+	},
 	updateTransform(group) {
 		NodePreviewController.prototype.updateTransform.call(this, group);
 		let bone = group.scene_object;
@@ -720,7 +725,7 @@ BARS.defineActions(function() {
 		condition: () => Modes.edit,
 		keybind: new Keybind({key: 'g', ctrl: true}),
 		click: function () {
-			Undo.initEdit({outliner: true, groups: []});
+			Undo.initEdit({outliner: true, groups: [], selection: true});
 			let lowest_selected = Outliner.selected.concat(Group.multi_selected).filter(n => !n.parent?.selected);
 			var add_group = lowest_selected.find(s => s instanceof Group) || lowest_selected[0];
 			var base_group = new Group({
@@ -731,7 +736,12 @@ BARS.defineActions(function() {
 			if (base_group.getTypeBehavior('unique_name')) {
 				base_group.createUniqueName()
 			}
-			if (add_group?.getTypeBehavior('child_types')?.includes('group') == false) add_group = undefined;
+
+			if (add_group?.children && add_group?.getTypeBehavior('child_types')?.includes('group') == false) {
+				add_group = undefined;
+			} else if (add_group?.parent instanceof OutlinerNode && add_group.parent.getTypeBehavior('child_types')?.includes('group') == false) {
+				add_group = undefined;
+			}
 
 			if (lowest_selected.length >= 2 && add_group) {
 				base_group.sortInBefore(add_group, 1);
@@ -743,7 +753,7 @@ BARS.defineActions(function() {
 			}
 
 			base_group.init().select()
-			Undo.finishEdit('Add group', {outliner: true, groups: [base_group]});
+			Undo.finishEdit('Add group', {outliner: true, groups: [base_group], selection: true});
 			nextTick(function() {
 				updateSelection()
 				if (settings.create_rename.value) {
@@ -754,17 +764,29 @@ BARS.defineActions(function() {
 			})
 		}
 	})
+	function getGroupElementsTarget() {
+		let add_group = Group.first_selected;
+		if (!add_group && Outliner.selected.length) {
+			add_group = Outliner.selected.last()
+		}
+		return add_group;
+	}
+	function parentRejectsGroups(node) {
+		return node?.parent instanceof OutlinerNode &&
+			node.parent.getTypeBehavior('child_types')?.includes('group') == false;
+	}
 	new Action('group_elements', {
 		icon: 'drive_folder_upload',
 		category: 'edit',
-		condition: () => Modes.edit && (Outliner.selected.length || Group.first_selected) && !Outliner.selected.some(el => el.getTypeBehavior('parent_types')?.includes('group') == false),
+		condition: () => Modes.edit && (Outliner.selected.length || Group.first_selected) && !Outliner.selected.some(el => el.getTypeBehavior('parent_types')?.includes('group') == false) && !parentRejectsGroups(getGroupElementsTarget()),
 		keybind: new Keybind({key: 'g', ctrl: true, shift: true}),
 		click: function () {
-			Undo.initEdit({outliner: true, groups: []});
-			let add_group = Group.first_selected
-			if (!add_group && Outliner.selected.length) {
-				add_group = Outliner.selected.last()
+			let add_group = getGroupElementsTarget();
+			// Also checked here because click() can be called directly, bypassing the condition
+			if (parentRejectsGroups(add_group)) {
+				return;
 			}
+			Undo.initEdit({outliner: true, groups: [], selection: true});
 			let new_name = add_group?.name;
 			let base_group = new Group({
 				origin: add_group ? add_group.origin : undefined,
@@ -784,7 +806,7 @@ BARS.defineActions(function() {
 				s.preview_controller.updateTransform(s);
 			})
 			base_group.select()
-			Undo.finishEdit('Add group', {outliner: true, groups: [base_group]});
+			Undo.finishEdit('Add group', {outliner: true, groups: [base_group], selection: true});
 			nextTick(function() {
 				updateSelection()
 				if (settings.create_rename.value) {
@@ -798,21 +820,23 @@ BARS.defineActions(function() {
 	new Action('collapse_groups', {
 		icon: 'format_indent_decrease',
 		category: 'edit',
-		condition: () => Group.all.length > 0,
+		condition: () => Group.all.length > 0 || Outliner.elements.some(e => e.children),
 		click: function() {
-			Group.all.forEach(function(g) {
-				g.isOpen = false;
-			})
+			Group.all.forEach(g => g.isOpen = false);
+			Outliner.elements.forEach(element => {
+				if ('isOpen' in element) element.isOpen = false;
+			});
 		}
 	})
 	new Action('unfold_groups', {
 		icon: 'format_indent_increase',
 		category: 'edit',
-		condition: () => Group.all.length > 0,
+		condition: () => Group.all.length > 0 || Outliner.elements.some(e => e.children),
 		click: function() {
-			Group.all.forEach(function(g) {
-				g.isOpen = true;
-			})
+			Group.all.forEach(g => g.isOpen = true);
+			Outliner.elements.forEach(element => {
+				if ('isOpen' in element) element.isOpen = true;
+			});
 		}
 	})
 	new Action('edit_bedrock_binding', {
@@ -894,6 +918,7 @@ BARS.defineActions(function() {
 							group.preview_controller.updateTransform(group);
 						}
 						Undo.finishEdit('Edit group binding');
+						updateSelection();
 					}
 				},
 				onCancel() {
@@ -907,25 +932,28 @@ BARS.defineActions(function() {
 		condition: {modes: ['edit'], method: () => Group.first_selected},
 		click() {
 			let all_elements = [];
+			let all_groups = [];
 			for (let group of Group.multi_selected) {
+				all_groups.push(group);
 				group.forEachChild(obj => {
 					if (obj instanceof Group == false) {
 						all_elements.safePush(obj);
+					} else {
+						all_groups.push(obj);
 					}
 				})
 			}
-			let affected_groups = Group.multi_selected.slice();
-			Undo.initEdit({outliner: true, elements: all_elements, groups: affected_groups})
-			for (let group of affected_groups) {
+			Undo.initEdit({outliner: true, elements: all_elements, groups: all_groups})
+			for (let group of Group.multi_selected.slice()) {
 				group.resolve(false);
+				all_groups.remove(group);
 			}
-			affected_groups.empty();
 			Undo.finishEdit('Resolve group');
 		}
 	})
 })
 
-Interface.definePanels(function() {
+definePanels(function() {
 	new Panel('bone', {
 		icon: 'fas.fa-bone',
 		condition: !Blockbench.isMobile && {modes: ['animate'], method: () => !AnimationController.selected},

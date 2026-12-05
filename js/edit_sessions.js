@@ -1,6 +1,7 @@
 import Peer from "peerjs";
 import { clipboard, getPCUsername } from "./native_apis";
 import { nextTick } from "vue";
+import { definePanels } from "./interface/panels";
 
 export class EditSession {
 	constructor() {
@@ -217,7 +218,12 @@ export class EditSession {
 			action: entry.action,
 			time: entry.time || Date.now()
 		}
-		this.sendAll('edit', JSON.stringify(new_entry))
+		this.sendAll('edit', JSON.stringify(new_entry, (key, value) => {
+			if (key == 'image_data' && typeof value == 'object' && value.data instanceof Uint8ClampedArray) {
+				return {data: Array.from(value.data)};
+			}
+			return value;
+		}))
 	}
 	receiveData(tag) {
 		if (Blockbench.hasFlag('log_session')) {
@@ -348,9 +354,18 @@ EditSession.matchToken = function(token) {
 	return !!(token.length === 16 && token.match(/[a-z0-9]{16}/))
 }
 
+
+ExperimentalSettings.add(
+	'max_chat_message_length',
+	{type: 'number', label: 'Max chat message length', min: 1, value: 512, step: 1, force_step: true}
+);
+ExperimentalSettings.add(
+	'session_server',
+	{type: 'string', label: 'Edit Session server', value: 'blckbn.ch'}
+);
 EditSession.defaults = {
-	max_chat_length: 512,
-	ip: 'blckbn.ch',
+	max_chat_length: ExperimentalSettings.get('max_chat_message_length'),
+	ip: ExperimentalSettings.get('session_server') ?? 'blckbn.ch',
 	placeholder_names: ['R2D2', 'Tin Man', 'C3PO', 'WALL-E', 'EVE', 'BB-8', 'B1 Battle Droid', 'ASIMO', 'Atlas'],
 }
 
@@ -435,6 +450,14 @@ EditSession.ChatMessage = class {
 	}
 }
 
+Blockbench.on('handle_url_parameters', ({parameters}) => {
+	if (typeof parameters.session == 'string') {
+		EditSession.token = parameters.session;
+		BarItems.edit_session.click();
+	}
+})
+
+
 BARS.defineActions(function() {
 	new Action('edit_session', {
 		icon: 'people',
@@ -508,7 +531,7 @@ EditSession.sanitizeMessage = function(text) {
 	return result;
 }
 
-Interface.definePanels(function() {
+definePanels(function() {
 
 	new Panel('chat', {
 		icon: 'chat',

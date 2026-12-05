@@ -2,6 +2,7 @@ import { editUVSizeDialog } from "./uv_size";
 import { PointerTarget } from "../interface/pointer_target";
 import { dragHelper } from "../util/drag_helper";
 import { nextTick } from "vue";
+import { definePanels } from "../interface/panels";
 
 // Image manipulation helpers for UV+texture transforms
 function flipImageDataH(imageData) {
@@ -358,7 +359,8 @@ export const UVEditor = {
 		if (zoom instanceof Event) {
 			zoom = BarItems.focus_on_selection.keybind.additionalModifierTriggered(zoom, 'zoom');
 		}
-		let [min_x, min_y, max_x, max_y] = this.vue.getSelectedUVBoundingBox();
+		let [min_x, min_y, max_x, max_y] = this.vue.getSelectedUVBoundingBox(true);
+		if (min_x == Infinity) return;
 		if (zoom) {
 			let width = (max_x-min_x) / UVEditor.getUVWidth();
 			let height = (max_y-min_y) / UVEditor.getUVHeight();
@@ -674,6 +676,60 @@ export const UVEditor = {
 		}
 		return matches;
 	},
+	// Find which element face is at a given pixel coordinate in texture space
+	findFaceAtUV(texture, x, y, uvFactorX, uvFactorY) {
+		let animOffset = texture.display_height * texture.currentFrame;
+
+		for (let cube of Cube.all.concat(Billboard.all)) {
+			for (let faceKey in cube.faces) {
+				let face = cube.faces[faceKey];
+				let faceTexture = face.getTexture();
+				if (!faceTexture || Painter.getTextureToEdit(faceTexture) !== texture) continue;
+
+				let uv = face.uv;
+				if (!uv) continue;
+
+				let minX = Math.floor(Math.min(uv[0], uv[2]) * uvFactorX);
+				let maxX = Math.ceil(Math.max(uv[0], uv[2]) * uvFactorX);
+				let minY = Math.floor(Math.min(uv[1], uv[3]) * uvFactorY) + animOffset;
+				let maxY = Math.ceil(Math.max(uv[1], uv[3]) * uvFactorY) + animOffset;
+
+				if (x >= minX && x < maxX && y >= minY && y < maxY) {
+					return { element: cube, faceKey, region: { minX, minY, maxX, maxY } };
+				}
+			}
+		}
+
+		for (let mesh of Mesh.all) {
+			for (let faceKey in mesh.faces) {
+				let face = mesh.faces[faceKey];
+				let faceTexture = face.getTexture();
+				if (!faceTexture || Painter.getTextureToEdit(faceTexture) !== texture) continue;
+				if (face.vertices.length < 3) continue;
+
+				let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+				for (let vkey in face.uv) {
+					let uv = face.uv[vkey];
+					minX = Math.min(minX, uv[0] * uvFactorX);
+					maxX = Math.max(maxX, uv[0] * uvFactorX);
+					minY = Math.min(minY, uv[1] * uvFactorY);
+					maxY = Math.max(maxY, uv[1] * uvFactorY);
+				}
+
+				minX = Math.floor(minX);
+				minY = Math.floor(minY) + animOffset;
+				maxX = Math.ceil(maxX);
+				maxY = Math.ceil(maxY) + animOffset;
+
+				let polygon = face.getSortedVertices().map(vkey => face.uv[vkey]);
+				if (pointInPolygon([x, y], polygon)) {
+					return { element: mesh, faceKey, region: { minX, minY, maxX, maxY } };
+				}
+			}
+		}
+
+		return null;
+	},
 	forCubes(cb) {
 		for (let element of Outliner.selected) {
 			if (element.getTypeBehavior('cube_faces')) {
@@ -931,7 +987,13 @@ export const UVEditor = {
 			UVEditor.loadViewportOffset();
 		}, 0);
 	},
+	// TODO: Turn into onMove event hook
 	updateUVNavigator() {
+		if (Format.image_editor) {
+			ReferenceImage.active.forEach(ref => {
+				if (ref.is_blueprint) ref.updateTransform();
+			})
+		}
 		if (UVEditor.vue.mode != 'uv') return;
 		let style = UVEditor.getUVNavigatorStyle();
 		let element = UVEditor.vue.$el.querySelector('.uv_navigator');
@@ -1036,9 +1098,18 @@ export const UVEditor = {
 		let selected_faces = mesh.getSelectedFaces(true);
 		if (face_key && mesh && mesh.faces[face_key]) {
 			if (selected_faces.length == 1) {
+				let vkey_fkey_map = {};
+				let faces = mesh.faces;
+				for (let fkey in faces) {
+					let face = faces[fkey];
+					for (let vkey of face.vertices) {
+						vkey_fkey_map[vkey] ??= [];
+						vkey_fkey_map[vkey].push(fkey);
+					}
+				}
 				function crawl(face) {
 					for (let i = 0; i < face.vertices.length; i++) {
-						let adjacent = face.getAdjacentFace(i);
+						let adjacent = face.getAdjacentFace(i, vkey_fkey_map);
 						if (!adjacent) continue;
 						if (selected_faces.includes(adjacent.key)) continue;
 						let epsilon = 0.2;
@@ -1061,6 +1132,7 @@ export const UVEditor = {
 				selected_faces.replace([face_key]);
 			}
 			UVEditor.vue.$forceUpdate();
+			updateSelection();
 		}
 	},
 	moveSelection(offset, event) {
@@ -1127,7 +1199,7 @@ export const UVEditor = {
 				}
 			})
 			obj.autouv = 0;
-			obj.preview_controller.updateUV(obj);;
+			obj.preview_controller.updateUV(obj);
 		})
 		this.message('uv_editor.turned');
 		this.loadData();
@@ -1582,7 +1654,7 @@ export const UVEditor = {
 				this.getSelectedFaces(obj).forEach(face => {
 					obj.faces[face].rotation = value;
 				})
-				obj.preview_controller.updateUV(obj);;
+				obj.preview_controller.updateUV(obj);
 			})
 		}
 		let rect = this.vue.getSelectedUVBoundingBox();
@@ -1854,7 +1926,7 @@ export const UVEditor = {
 		{
 			name: 'menu.uv.flip_x',
 			icon: () => (UVEditor.isSelectedFaceMirrored(0) ? 'check_box' : 'check_box_outline_blank'),
-			condition: () => !UVEditor.isBoxUV() && UVEditor.getReferenceFace(),
+			condition: () => Modes.edit && !UVEditor.isBoxUV() && UVEditor.getReferenceFace(),
 			click(event) {
 				Undo.initEdit({elements: UVEditor.getMappableElements(), uv_only: true});
 				UVEditor.mirrorX(event);
@@ -1864,7 +1936,7 @@ export const UVEditor = {
 		{
 			name: 'menu.uv.flip_y',
 			icon: () => (UVEditor.isSelectedFaceMirrored(1) ? 'check_box' : 'check_box_outline_blank'),
-			condition: () => !UVEditor.isBoxUV() && UVEditor.getReferenceFace(),
+			condition: () => Modes.edit && !UVEditor.isBoxUV() && UVEditor.getReferenceFace(),
 			click(event) {
 				Undo.initEdit({elements: UVEditor.getMappableElements(), uv_only: true});
 				UVEditor.mirrorY(event);
@@ -1941,6 +2013,25 @@ export const UVEditor = {
 			})
 			return arr;
 		}}
+	]),
+	menu_image_editor: new Menu([
+		'screenshot_model',
+		new MenuSeparator('references'),
+		'add_reference_image',
+		'reference_image_from_clipboard',
+		'toggle_all_reference_images',
+		'edit_reference_images',
+		new MenuSeparator('interface'),
+		{name: 'menu.view.zoom', id: 'zoom', icon: 'search', children: [
+			'zoom_in',
+			'zoom_out',
+			'zoom_reset'
+		]},
+		'painting_grid',
+		'image_editor_checkerboard',
+		new MenuSeparator('copypaste'),
+		'copy',
+		'paste',
 	])
 }
 
@@ -2006,7 +2097,7 @@ BARS.defineActions(function() {
 
 	new BarSlider('uv_rotation', {
 		category: 'uv',
-		condition: () => UVEditor.isFaceUV() && Format.uv_rotation && Cube.selected.length,
+		condition: () => Modes.edit && UVEditor.isFaceUV() && Format.uv_rotation && Cube.selected.length,
 		min: 0, max: 270, step: 90, width: 80, circular: true,
 		onBefore: () => {
 			let do_move_texture = !!(BarItems.move_texture_with_uv.value && UVEditor.texture);
@@ -2066,7 +2157,7 @@ BARS.defineActions(function() {
 	})
 	new BarSelect('uv_grid', { 
 		category: 'uv',
-		condition: () => UVEditor.isFaceUV() && Cube.selected.length,
+		condition: () => Modes.edit && UVEditor.isFaceUV() && Cube.selected.length,
 		min_width: 68,
 		value: 'auto',
 		options: {
@@ -2086,7 +2177,7 @@ BARS.defineActions(function() {
 	new Action('uv_maximize', {
 		icon: 'zoom_out_map',
 		category: 'uv',
-		condition: () => UVEditor.isFaceUV() && Cube.selected.length,
+		condition: () => Modes.edit && UVEditor.isFaceUV() && Cube.selected.length,
 		keybind: new Keybind({}, {
 			all_faces: 'shift'
 		}),
@@ -2102,7 +2193,7 @@ BARS.defineActions(function() {
 	new Action('uv_turn_mapping', {
 		icon: 'screen_rotation',
 		category: 'uv',
-		condition: () => UVEditor.isFaceUV() && Cube.selected.length,
+		condition: () => Modes.edit && UVEditor.isFaceUV() && Cube.selected.length,
 		keybind: new Keybind({}, {
 			all_faces: 'shift'
 		}),
@@ -2118,7 +2209,7 @@ BARS.defineActions(function() {
 	new Action('uv_auto', {
 		icon: 'brightness_auto',
 		category: 'uv',
-		condition: () => (UVEditor.isFaceUV() && Cube.selected.length) || Mesh.selected.length,
+		condition: () => Modes.edit && ((UVEditor.isFaceUV() && Cube.selected.length) || Mesh.selected.length),
 		keybind: new Keybind({}, {
 			all_faces: 'shift'
 		}),
@@ -2134,7 +2225,7 @@ BARS.defineActions(function() {
 	new Action('uv_project_from_view', {
 		icon: 'view_in_ar',
 		category: 'uv',
-		condition: () => (UVEditor.isFaceUV() && Mesh.selected.length),
+		condition: () => Modes.edit && UVEditor.isFaceUV() && Mesh.selected.length,
 		click(event) {
 			Undo.initEdit({elements: Mesh.selected, uv_only: true})
 
@@ -2198,7 +2289,7 @@ BARS.defineActions(function() {
 	new Action('uv_rel_auto', {
 		icon: 'brightness_auto',
 		category: 'uv',
-		condition: () => UVEditor.isFaceUV() && Cube.selected.length,
+		condition: () => Modes.edit && UVEditor.isFaceUV() && Cube.selected.length,
 		keybind: new Keybind({}, {
 			all_faces: 'shift'
 		}),
@@ -2214,7 +2305,7 @@ BARS.defineActions(function() {
 	new Action('uv_mirror_x', {
 		icon: 'icon-mirror_x',
 		category: 'uv',
-		condition: () => UVEditor.isFaceUV() && UVEditor.hasElements(),
+		condition: () => Modes.edit && UVEditor.isFaceUV() && UVEditor.hasElements(),
 		keybind: new Keybind({}, {
 			all_faces: 'shift'
 		}),
@@ -2236,7 +2327,7 @@ BARS.defineActions(function() {
 	new Action('uv_mirror_y', {
 		icon: 'icon-mirror_y',
 		category: 'uv',
-		condition: () => UVEditor.isFaceUV() && UVEditor.hasElements(),
+		condition: () => Modes.edit && UVEditor.isFaceUV() && UVEditor.hasElements(),
 		keybind: new Keybind({}, {
 			all_faces: 'shift'
 		}),
@@ -2258,7 +2349,7 @@ BARS.defineActions(function() {
 	new Action('uv_rotate_left', {
 		icon: 'rotate_left',
 		category: 'uv',
-		condition: () => Mesh.selected.length,
+		condition: () => Modes.edit && Mesh.selected.length,
 		keybind: new Keybind({}, {
 			all_faces: 'shift'
 		}),
@@ -2274,7 +2365,7 @@ BARS.defineActions(function() {
 	new Action('uv_rotate_right', {
 		icon: 'rotate_right',
 		category: 'uv',
-		condition: () => Mesh.selected.length,
+		condition: () => Modes.edit && Mesh.selected.length,
 		keybind: new Keybind({}, {
 			all_faces: 'shift'
 		}),
@@ -2290,7 +2381,7 @@ BARS.defineActions(function() {
 	new Action('uv_transparent', {
 		icon: 'clear',
 		category: 'uv',
-		condition: () => UVEditor.isFaceUV() && Cube.selected.length,
+		condition: () => Modes.edit && UVEditor.isFaceUV() && Cube.selected.length,
 		keybind: new Keybind({}, {
 			all_faces: 'shift'
 		}),
@@ -2304,7 +2395,7 @@ BARS.defineActions(function() {
 	new Action('uv_reset', {
 		icon: 'replay',
 		category: 'uv',
-		condition: () => UVEditor.isFaceUV() && Cube.selected.length,
+		condition: () => Modes.edit && UVEditor.isFaceUV() && Cube.selected.length,
 		keybind: new Keybind({}, {
 			all_faces: 'shift'
 		}),
@@ -2320,7 +2411,7 @@ BARS.defineActions(function() {
 	new Action('uv_apply_all', {
 		icon: 'format_color_fill',
 		category: 'uv',
-		condition: () => UVEditor.isFaceUV() && Cube.selected.length,
+		condition: () => Modes.edit && UVEditor.isFaceUV() && Cube.selected.length,
 		click: function (e) {
 			Undo.initEdit({elements: Cube.selected, uv_only: true})
 			UVEditor.applyAll(e)
@@ -2329,7 +2420,7 @@ BARS.defineActions(function() {
 	})
 	new BarSelect('cullface', { 
 		category: 'uv',
-		condition: () => UVEditor.isFaceUV() && Format.cullfaces && Cube.selected.length && UVEditor.getReferenceFace(),
+		condition: () => Modes.edit && UVEditor.isFaceUV() && Format.cullfaces && Cube.selected.length && UVEditor.getReferenceFace(),
 		label: true,
 		options: {
 			off: tl('uv_editor.no_faces'),
@@ -2349,7 +2440,7 @@ BARS.defineActions(function() {
 	new Action('auto_cullface', {
 		icon: 'block',
 		category: 'uv',
-		condition: () => UVEditor.isFaceUV() && Format.cullfaces && Cube.selected.length && UVEditor.getReferenceFace(),
+		condition: () => Modes.edit && UVEditor.isFaceUV() && Format.cullfaces && Cube.selected.length && UVEditor.getReferenceFace(),
 		keybind: new Keybind({}, {
 			all_faces: 'shift'
 		}),
@@ -2364,7 +2455,7 @@ BARS.defineActions(function() {
 	})
 	new Action('face_tint', {
 		category: 'uv',
-		condition: () => UVEditor.isFaceUV() && Format.java_face_properties && Cube.selected.length && UVEditor.getReferenceFace(),
+		condition: () => Modes.edit && UVEditor.isFaceUV() && Format.java_face_properties && Cube.selected.length && UVEditor.getReferenceFace(),
 		click: function (event) {
 			Undo.initEdit({elements: Cube.selected, uv_only: true})
 			UVEditor.forSelection('switchTint', event)
@@ -2373,7 +2464,7 @@ BARS.defineActions(function() {
 	})
 	new NumSlider('slider_face_tint', {
 		category: 'uv',
-		condition: () => UVEditor.isFaceUV() && Format.java_face_properties && Cube.selected.length && UVEditor.getReferenceFace(),
+		condition: () => Modes.edit && UVEditor.isFaceUV() && Format.java_face_properties && Cube.selected.length && UVEditor.getReferenceFace(),
 		getInterval(event) {
 			return 1;
 		},
@@ -2415,7 +2506,7 @@ BARS.defineActions(function() {
 	new Action('merge_uv_vertices', {
 		icon: 'close_fullscreen',
 		category: 'uv',
-		condition: () => UVEditor.isFaceUV() && Mesh.selected[0] && UVEditor.getSelectedFaces(Mesh.selected[0]).length >= 2,
+		condition: () => Modes.edit && UVEditor.isFaceUV() && Mesh.selected[0] && UVEditor.getSelectedFaces(Mesh.selected[0]).length >= 2,
 		click: function (event) {
 			Undo.initEdit({elements: Mesh.selected, uv_only: true})
 			Mesh.selected.forEach(mesh => {
@@ -2450,7 +2541,7 @@ BARS.defineActions(function() {
 	new Action('connect_uv_faces', {
 		icon: 'move_up',
 		category: 'uv',
-		condition: () => UVEditor.isFaceUV() && Mesh.selected[0] && UVEditor.getSelectedFaces(Mesh.selected[0]).length >= 2,
+		condition: () => Modes.edit && UVEditor.isFaceUV() && Mesh.selected[0] && UVEditor.getSelectedFaces(Mesh.selected[0]).length >= 2,
 		click: function (event) {
 			Undo.initEdit({elements: Mesh.selected, uv_only: true})
 			Mesh.selected.forEach(mesh => {
@@ -2522,9 +2613,9 @@ BARS.defineActions(function() {
 					let face = mesh.faces[fkey];
 					if (!face || face == face1) return;
 					face.vertices.forEach(vkey => {
-						if (!face.uv[vkey]) return;;
-						face.uv[vkey][0] = face.uv[vkey][0];
-						face.uv[vkey][1] = face.uv[vkey][1];
+						if (!face.uv[vkey]) return;
+						face.uv[vkey][0] = face.uv[vkey][0] + offset[0];
+						face.uv[vkey][1] = face.uv[vkey][1] + offset[1];
 						if (UVEditor.isUVClamped()) {
 							face.uv[vkey][0] = Math.clamp(face.uv[vkey][0], 0, Project.texture_width);
 							face.uv[vkey][1] = Math.clamp(face.uv[vkey][1], 0, Project.texture_height);
@@ -2541,7 +2632,7 @@ BARS.defineActions(function() {
 	new Action('snap_uv_to_pixels', {
 		icon: 'grid_goldenratio',
 		category: 'uv',
-		condition: () => UVEditor.isFaceUV() && UVEditor.hasElements(),
+		condition: () => Modes.edit && UVEditor.isFaceUV() && UVEditor.hasElements(),
 		click: function (event) {
 			let elements = UVEditor.getMappableElements();
 			Undo.initEdit({elements, uv_only: true})
@@ -2567,7 +2658,7 @@ BARS.defineActions(function() {
                                 }
 							}
 						})
-					} else if (element instanceof CubeFace) {
+					} else if (face instanceof CubeFace) {
 						face.uv[0] = Math.round(face.uv[0] / res_x) * res_x;
 						face.uv[1] = Math.round(face.uv[1] / res_y) * res_y;
 						face.uv[2] = Math.round(face.uv[2] / res_x) * res_x;
@@ -2589,7 +2680,7 @@ BARS.defineActions(function() {
 	new Action('uv_cycle', {
 		icon: 'fa-arrows-spin',
 		category: 'uv',
-		condition: () => Mesh.hasSelected(),
+		condition: () => Modes.edit && Mesh.hasSelected(),
 		click(event) {
 			let elements = Mesh.selected;
 			Undo.initEdit({elements, uv_only: true})
@@ -2615,7 +2706,7 @@ BARS.defineActions(function() {
 	new Action('uv_cycle_invert', {
 		icon: 'fa-group-arrows-rotate',
 		category: 'uv',
-		condition: () => Mesh.hasSelected(),
+		condition: () => Modes.edit && Mesh.hasSelected(),
 		click(event) {
 			let elements = Mesh.selected;
 			Undo.initEdit({elements, uv_only: true})
@@ -2663,13 +2754,13 @@ BARS.defineActions(function() {
 })
 
 
-Interface.definePanels(function() {
+definePanels(function() {
 
 	UVEditor.panel = new Panel('uv', {
 		icon: 'photo_size_select_large',
 		expand_button: true,
 		condition: {modes: ['edit', 'paint'], method: () => !Format.image_editor},
-		display_condition: () => UVEditor.hasElements() || Modes.paint,
+		display_condition: () => UVEditor.hasElements() || TextureMesh.selected.length > 0 || Modes.paint,
 		default_position: {
 			slot: 'left_bar',
 			float_position: [300, 0],
@@ -2720,6 +2811,7 @@ Interface.definePanels(function() {
 				centered_view: true,
 				checkerboard: settings.uv_checkerboard.value,
 				pixel_grid: settings.painting_grid.value,
+				tiling_grid: false,
 				uv_overlay: BarItems.paint_mode_uv_overlay.value,
 				texture: 0,
 				layer: null,
@@ -2835,6 +2927,11 @@ Interface.definePanels(function() {
 				}
 			},
 			watch: {
+				elements() {
+					Vue.nextTick(() => {
+						this.updateSize(); // Update size to reflect different UI parts being visible depending on selection
+					})
+				},
 				texture() {
 					this.uv_resolution.splice(0, 2,
 						UVEditor.getUVWidth(),
@@ -2861,6 +2958,10 @@ Interface.definePanels(function() {
 			},
 			methods: {
 				tl,
+				isTilingVisible() {
+					if (!this.texture) return false;
+					return (this.overlay_canvas_mode == 'tiled' && this.mode == 'paint') || (this.texture.wrap_mode == 'repeat' && this.mode == 'uv');
+				},
 				projectResolution() {
 					editUVSizeDialog(Format.per_texture_uv_size ? {texture: UVEditor.texture} : {project: true});
 				},
@@ -2909,21 +3010,33 @@ Interface.definePanels(function() {
 					this.updateTexture();
 				},
 				updateTexture() {
+					// Choose texture
 					let texture;
-					if (Format.single_texture) {
+					let texture_meshes = TextureMesh.selected;
+					if (texture_meshes.length && !UVEditor.getMappableElements().length) {
+						texture = texture_meshes[0].getTexture();
+					} else if (Format.single_texture) {
 						texture = Texture.getDefault();
 					} else {
 						let elements = UVEditor.getMappableElements();
 						if (elements.length) {
 							for (let element of elements) {
-								let face = element.faces[ UVEditor.getSelectedFaces(element)[0] || Object.keys(element.faces)[0] ];
-								if (face) texture = face.getTexture() || texture;
+								let face_keys = UVEditor.getSelectedFaces(element);
+								if (!face_keys || !face_keys[0]) face_keys = Object.keys(element.faces);
+								for (let fkey of face_keys) {
+									let face = element.faces[fkey];
+									if (!face || face.texture === null) continue;
+									texture = face.getTexture() || texture;
+									if (texture) break;
+								}
 								if (texture) break;
 							}
 						} else if (Modes.paint) {
 							texture = Texture.getDefault();
 						}
 					}
+
+					// Assign texture
 					if (texture === null) {
 						this.texture = null;
 					} else if (texture instanceof Texture && BarItems.view_mode.value == 'material' && texture?.getGroup()?.getTextures()?.includes(Texture.selected)) {
@@ -2939,7 +3052,7 @@ Interface.definePanels(function() {
 					} else {
 						this.texture = 0;
 					}
-					this.layer = (this.texture && this.texture.selected_layer) || null;
+					this.layer = (this.texture && this.texture.getActiveLayer()) || null;
 					// Display canvas while painting
 					UVEditor.updateSelectionOutline();
 					this.updateTextureCanvas();
@@ -3050,7 +3163,9 @@ Interface.definePanels(function() {
 					let original_margin = this.getFrameMargin();
 					let offset = $(this.$refs.viewport).offset();
 					UVEditor.total_zoom_offset = [6, 6];
-					if (event.touches && !Toolbox.selected.paintTool && event.target.id == 'uv_frame') {
+					let force = event.touches?.[0]?.force;
+					// TODO: Figure out how to exclude stylus but include touch event with force value from touch navigation. Currently uses web app flag to enable navigation for phones
+					if (event.touches && (!force || force == 0.5 || !isApp) && !Toolbox.selected.paintTool && (event.target.id == 'uv_frame' || event.target.id == 'uv_background')) {
 						// Drag (touch only)
 						if (event.touches) {
 							event.clientX = event.touches[0].clientX;
@@ -3115,8 +3230,11 @@ Interface.definePanels(function() {
 				},
 				onPointerDown(event) {
 					if (this.touches_count) return;
+
 					setActivePanel('uv');
 					if (Menu.open) Menu.open.hide();
+					if (ReferenceImageMode.active) ReferenceImageMode.deactivate();
+
 					UVEditor.total_zoom_offset = [6, 6];
 					if (event.which === 2 ||
 						(Keybinds.extra.preview_drag.keybind.isTriggered(event) && event.which != 1)
@@ -3341,7 +3459,11 @@ Interface.definePanels(function() {
 				contextMenu(event) {
 					setActivePanel('uv');
 					if (Blockbench.hasFlag('no_context_menu')) return;
-					UVEditor.menu.open(event);
+					if (Format.image_editor) {
+						UVEditor.menu_image_editor.open(event);
+					} else {
+						UVEditor.menu.open(event);
+					}
 				},
 				selectTextureMenu(event) {
 					let menu = new Menu(Texture.all.map(tex => {
@@ -3513,13 +3635,17 @@ Interface.definePanels(function() {
 				dragFace(element, face_key, event) {
 					if (event.which == 2 || event.which == 3) return;
 
+					if (element && !element.selected) {
+						element.select(event);
+						UVEditor.getSelectedFaces(element, true).empty();
+					}
+
 					let faces_selected_before = UVEditor.getSelectedFaces(element).slice();
 					if (element && face_key) this.selectFace(element, face_key, event, true);
 					let elements = UVEditor.getMappableElements();
 					Undo.initEdit({
 						elements,
 						uv_only: true,
-
 					});
 					let total_diff = [0, 0];
 					let do_move_uv = !!(BarItems.move_texture_with_uv.value && this.texture);
@@ -3984,7 +4110,9 @@ Interface.definePanels(function() {
 						})
 					})
 					let min = this.getSelectedUVBoundingBox();
-					let bounding_size = [min[2]-min[0], min[3]-min[1]]
+					let bounding_size = [min[2]-min[0], min[3]-min[1]];
+					if (Math.abs(bounding_size[0]) < 0.01) bounding_size[0] = 1;
+					if (Math.abs(bounding_size[1]) < 0.01) bounding_size[1] = 1;
 
 					let total_offset = [0, 0];
 					let total_offset_y = 0;
@@ -4102,8 +4230,8 @@ Interface.definePanels(function() {
 					return (uv_coord / this.uv_resolution[0] * this.inner_width + offset) + 'px';
 				},
 				toTexturePixels(tex_coord, axis, offset = 0) {
-					if (axis == 1 && this.texture.currentFrame > 0) {
-						return ((tex_coord / this.texture.width - this.texture.currentFrame) * this.inner_width + offset) + 'px';
+					if (axis == 1 && this.texture.frameCount && this.texture.currentFrame > 0) {
+						return ((tex_coord - this.texture.currentFrame * this.texture.display_height) / this.texture.width * this.inner_width + offset) + 'px';
 					} else {
 						return (tex_coord / this.texture.width * this.inner_width + offset) + 'px';
 					}
@@ -4164,11 +4292,21 @@ Interface.definePanels(function() {
 					}
 				},
 				isScalingAvailable() {
-					if (this.mappable_elements[0]?.getTypeBehavior('cube_faces')) {
-						return UVEditor.isFaceUV() && !!UVEditor.getReferenceFace();
+					let element = this.mappable_elements[0];
+					if (element?.getTypeBehavior('cube_faces')) {
+						if (!UVEditor.isFaceUV()) return false;
+						if (!UVEditor.getSelectedFaces(element).some(fkey => element.faces[fkey] && element.faces[fkey].texture !== null)) {
+							return false;
+						}
+						return true;
 
 					} else if (this.mappable_elements[0] instanceof Mesh) {
-						return this.mappable_elements[0].getSelectedFaces().length > 0;
+						if (this.mappable_elements[0].getSelectedFaces().length == 0) return false;
+						let bounding_box = this.getSelectedUVBoundingBox(false);
+						if (bounding_box[0] == bounding_box[2] && bounding_box[1] == bounding_box[3]) {
+							return false;
+						}
+						return true;
 					}
 				},
 				isRotatingAvailable() {
@@ -4179,12 +4317,16 @@ Interface.definePanels(function() {
 						return this.mappable_elements[0].getSelectedFaces().length > 0;
 					}
 				},
-				getSelectedUVBoundingBox() {
+				getSelectedUVBoundingBox(all_faces) {
 					if (!Project) return [0, 0, 0, 0];
 					let min = [Infinity, Infinity];
 					let max = [-Infinity, -Infinity];
 					this.mappable_elements.forEach(element => {
-						UVEditor.getSelectedFaces(element).forEach(fkey => {
+						let faces = UVEditor.getSelectedFaces(element);
+						if ((element instanceof Cube && element.box_uv) || (all_faces && !faces.length)) {
+							faces = Object.keys(element.faces);
+						}
+						faces.forEach(fkey => {
 							if (element instanceof SplineMesh) return;
 							if (element.faces[fkey].texture === null) return;
 
@@ -4220,9 +4362,10 @@ Interface.definePanels(function() {
 						left = (left + offset) * pixel_size;
 						top =  (top + offset) * pixel_size;
 						//size
-						var radius = (BarItems.slider_brush_size.get()/2) * pixel_size;
+						let dimensions = Painter.getBrushDimensions();
 						return {
-							'--radius': radius,
+							'--width': (dimensions[0]/2) * pixel_size,
+							'--height': (dimensions[1]/2) * pixel_size,
 							left: left+'px',
 							top: top+'px'
 						}
@@ -4238,9 +4381,10 @@ Interface.definePanels(function() {
 						let left = (this.copy_brush_source.x + offset) * pixel_size;
 						let top =  (this.copy_brush_source.y + offset) * pixel_size;
 						//size
-						var radius = (this.copy_brush_source.size/2) * pixel_size;
+						let dimensions = Painter.getBrushDimensions(this.copy_brush_source.size);
 						return {
-							'--radius': radius,
+							'--width': (dimensions[0]/2) * pixel_size,
+							'--height': (dimensions[1]/2) * pixel_size,
 							left: left+'px',
 							top: top+'px'
 						}
@@ -4260,7 +4404,7 @@ Interface.definePanels(function() {
 				getTextureSelectionPolygon() {
 					return this.texture_selection_polygon.map((point, i) => {
 						let x = point[0] / this.texture.width * this.inner_width;
-						let y = point[1] / this.texture.width * this.inner_width;
+						let y = (point[1] - (this.texture.frameCount ? this.texture.currentFrame * this.texture.display_height : 0)) / this.texture.width * this.inner_width;
 						return `${i?'L':'M'}${x+1} ${y+1}`;
 					}).join(' ');
 				},
@@ -4287,12 +4431,14 @@ Interface.definePanels(function() {
 					let selection_polygon = this.texture_selection_polygon;
 					let scope = this;
 					let start_x, start_y, calcrect;
-					let layer = texture.selected_layer;
+					let layer = texture.getActiveLayer();
+					let layers = texture.layers.filter(layer => layer instanceof TextureLayer && layer.selected);
 					let move_with_selection_tool = Toolbox.selected.id == 'selection_tool' && op_mode == 'create' && settings.move_with_selection_tool.value && (clicked_val || layer?.in_limbo)
 					let create_selection = Toolbox.selected.id == 'selection_tool'
 						&& !move_with_selection_tool
 						&& !event.target.classList.contains('uv_layer_transform_handles');
-					let initial_offset = layer ? layer.offset.slice() : [0, 0];
+					let initial_offsets = new Map();
+					layers.forEach(l => initial_offsets.set(l, l.offset.slice()));
 
 					if (!create_selection) {
 						x = Math.round(x);
@@ -4423,17 +4569,21 @@ Interface.definePanels(function() {
 							Blockbench.setCursorTooltip(`${selection_rect.width} x ${selection_rect.height}`);
 
 						} else {
+							// Move Layer
 							if (!started_movement) {
 								UVEditor.vue.selection_outline = '';
 								if ((!layer || !layer.in_limbo) && texture.selection.is_custom && texture.selection.hasSelection()) {
 									Undo.initEdit({textures: [texture], bitmap: true});
 									texture.selectionToLayer(false, (e1.altKey || Pressing.overrides.alt));
-									layer = texture.selected_layer;
-									initial_offset = layer.offset.slice();
+									layer = texture.getActiveLayer();
+									layers = [layer];
+									initial_offsets.set(layer, layer.offset.slice());
 								} else if (!layer) {
 									Undo.initEdit({textures: [texture], bitmap: true});
 									texture.activateLayers(false);
-									layer = texture.selected_layer;
+									layer = texture.getActiveLayer();
+									layers = [layer];
+									initial_offsets.set(layer, layer.offset.slice());
 								/*} else if (event.altKey || Pressing.overrides.alt) {
 									Undo.initEdit({textures: [texture], bitmap: true});
 									let old_layer = texture.selected_layer;
@@ -4441,14 +4591,16 @@ Interface.definePanels(function() {
 									layer = texture.selected_layer;
 									old_layer.resolveLimbo(true);*/
 								} else {
-									Undo.initEdit({layers: [layer], bitmap: true});
+									Undo.initEdit({layers, bitmap: true});
 								}
 								selection_polygon.empty();
 								texture.selection.clear();
 								UVEditor.updateSelectionOutline();
 							}
-							layer.offset[0] = initial_offset[0] + x - start_x;
-							layer.offset[1] = initial_offset[1] + y - start_y;
+							for (let layer2 of layers) {
+								layer2.offset[0] = initial_offsets.get(layer2)[0] + x - start_x;
+								layer2.offset[1] = initial_offsets.get(layer2)[1] + y - start_y;
+							}
 							Blockbench.setCursorTooltip(`${x - start_x} x ${y - start_y}`);
 							texture.updateLayerChanges();
 							UVEditor.vue.$forceUpdate();
@@ -4611,32 +4763,41 @@ Interface.definePanels(function() {
 				resizeLayer(event, dir_x, dir_y) {
 					if (event.which == 2 || event.which == 3 || !this.texture || !this.layer) return;
 					convertTouchEvent(event);
-					let layer = this.layer;
+					let layers = this.texture.layers.filter(l => l.selected && l instanceof TextureLayer);
 					event.stopPropagation();
 
-					Undo.initEdit({layers: [layer]});
+					Undo.initEdit({layers});
 
-					let target_size = [layer.scaled_width, layer.scaled_height];
-					let last_target_size = [layer.scaled_width, layer.scaled_height];
-					let initial_size = [layer.width, layer.height];
+					let pre = layers.map(layer => {
+						return {
+							target_size: [layer.scaled_width, layer.scaled_height],
+							last_target_size: [layer.scaled_width, layer.scaled_height],
+							initial_size: [layer.width, layer.height]
+						}
+					});
 					if (dir_x && dir_y) Interface.addSuggestedModifierKey('alt', 'modifier_actions.no_uniform_scaling');
 					this.drag({
 						event,
 						onDrag: (x, y, e1) => {
-							last_target_size.replace(target_size);
-							target_size[0] = Math.max(target_size[0] + (x * dir_x), 0);
-							target_size[1] = Math.max(target_size[1] + (y * dir_y), 0);
-							if (!(e1.ctrlOrCmd || Pressing.overrides.ctrl) && dir_x && dir_y) {
-								target_size[1] = Math.round(target_size[0] * (initial_size[1] / initial_size[0]));
-							}
-							x = target_size[0] - last_target_size[0];
-							y = target_size[1] - last_target_size[1];
-							if (dir_x == -1) layer.offset[0] -= x;
-							if (dir_y == -1) layer.offset[1] -= y;
+							for (let i = 0; i < layers.length; i++) {
+								let layer = layers[i];
+								let {target_size, last_target_size, initial_size} = pre[i];
+								last_target_size.replace(target_size);
+								target_size[0] = Math.max(target_size[0] + (x * dir_x), 0);
+								target_size[1] = Math.max(target_size[1] + (y * dir_y), 0);
+								if (!(e1.ctrlOrCmd || Pressing.overrides.ctrl) && dir_x && dir_y) {
+									target_size[1] = Math.round(target_size[0] * (initial_size[1] / initial_size[0]));
+								}
+								x = target_size[0] - last_target_size[0];
+								y = target_size[1] - last_target_size[1];
+								if (dir_x == -1) layer.offset[0] -= x;
+								if (dir_y == -1) layer.offset[1] -= y;
 
-							layer.scale[0] = target_size[0] / initial_size[0];
-							layer.scale[1] = target_size[1] / initial_size[1];
-							Blockbench.setCursorTooltip(`${target_size[0]} x ${target_size[1]}\n${Math.round(layer.scale[0] * 100)}% x ${Math.round(layer.scale[1] * 100)}%`);
+								layer.scale[0] = target_size[0] / initial_size[0];
+								layer.scale[1] = target_size[1] / initial_size[1];
+							}
+							let target_size = pre[0].target_size;
+							Blockbench.setCursorTooltip(`${target_size[0]} x ${target_size[1]}\n${Math.round(layers[0].scale[0] * 100)}% x ${Math.round(layers[0].scale[1] * 100)}%`);
 							this.texture.updateLayerChanges();
 							UVEditor.vue.$forceUpdate();
 
@@ -4670,7 +4831,7 @@ Interface.definePanels(function() {
 					return UVEditor.getSelectedFaces(this.mappable_elements[0]).length;
 				},
 				isFaceSelected(element, fkey) {
-					if (this.mode != 'uv') return false;
+					if (this.mode == 'paint') return false;
 					if (!element) element = this.mappable_elements[0];
 					if (element.getTypeBehavior('select_faces') == false) return true;
 					return UVEditor.getSelectedFaces(element).indexOf(fkey) != -1;
@@ -4713,13 +4874,26 @@ Interface.definePanels(function() {
 					let value = this.mappable_elements[0].faces[key].texture === null;
 					Undo.initEdit({elements: Cube.selected, uv_only: true})
 					UVEditor.forCubes(obj => {
-						UVEditor.getFaces(obj, event).forEach(function(side) {
-							if (value) {
-								if (obj.faces[side].texture === null) obj.faces[side].texture = false;
-							} else {
+						let faces = UVEditor.getFaces(obj, event);
+						if (!faces.includes(key)) {
+							faces = [key];
+						}
+						for (let side of faces) {
+							if (!value) {
 								obj.faces[side].texture = null;
+								
+							} else if (obj.faces[side].texture === null) {
+								let value = false;
+								for (let fkey in obj.faces) {
+									let face = obj.faces[fkey];
+									if (fkey != side && face.texture) {
+										value = face.texture;
+										break;
+									}
+								}
+								obj.faces[side].texture = value;
 							}
-						})
+						}
 						obj.preview_controller.updateFaces(obj);
 					})
 					UVEditor.loadData()
@@ -4851,10 +5025,10 @@ Interface.definePanels(function() {
 							<li v-for="(face, key) in mappable_elements[0].faces" :face="key"
 								class="uv_face_properties_line"
 								:class="{selected: isFaceSelected(mappable_elements[0], key), disabled: mappable_elements[0].faces[key].texture === null}"
-								@mousedown="selectFace(mappable_elements[0], key, $event, false, true)"
+								@pointerdown="selectFace(mappable_elements[0], key, $event, false, true)"
 							>
 								
-								<input type="checkbox" :checked="mappable_elements[0].faces[key].texture !== null" @change="toggleFaceEnabled(key, $event)">
+								<input type="checkbox" :checked="mappable_elements[0].faces[key].texture !== null" @change="toggleFaceEnabled(key, $event)" @pointerdown.stop>
 
 								<label>{{ face_names[key] }}</label>
 
@@ -4905,14 +5079,17 @@ Interface.definePanels(function() {
 						:style="{width: (width+8) + 'px', height: (height+8) + 'px', overflowX: (zoom > 1) ? 'scroll' : 'hidden', overflowY: (inner_height > height) ? 'scroll' : 'hidden'}"
 					>
 
+						<div id="uv_background" :style="{
+							padding: (getFrameMargin()[1]) + 'px ' + (getFrameMargin()[0]) + 'px',
+							width: (inner_width + 8 + getFrameMargin()[0]*2)+'px',
+							height: (inner_height + 8 + getFrameMargin()[1]*2)+'px',
+						}"></div>
 						<div id="uv_frame" ref="frame"
 							v-if="texture !== null"
 							@click.stop="reverseSelect($event)"
 							:class="{overlay_mode: uv_overlay && mode == 'paint'}"
 							:style="{width: inner_width + 'px', height: inner_height + 'px', margin: getFrameMargin(true), '--inner-width': inner_width + 'px', '--inner-height': inner_height + 'px'}"
 						>
-							<div id="uv_frame_spacer" :style="{left: (inner_width+getFrameMargin()[0])+'px', top: (inner_height+getFrameMargin()[1])+'px'}"></div>
-
 							<template v-for="element in getDisplayedUVElements()">
 
 								<template v-if="element.getTypeBehavior('cube_faces') && !element.box_uv">
@@ -5027,7 +5204,7 @@ Interface.definePanels(function() {
 							<div v-if="helper_lines.x >= 0" class="uv_helper_line_x" :style="{left: toPixels(helper_lines.x)}"></div>
 							<div v-if="helper_lines.y >= 0" class="uv_helper_line_y" :style="{top: toPixels(helper_lines.y)}"></div>
 
-							<div id="uv_brush_outline" v-if="mode == 'paint' && mouse_coords.active" :class="brush_type" :style="getBrushOutlineStyle()">
+							<div id="uv_brush_outline" v-if="mode == 'paint' && mouse_coords.active" :class="['brush_outline', brush_type]" :style="getBrushOutlineStyle()">
 								<div v-if="mouse_coords.line_preview" id="uv_brush_line_preview" :style="getLinePreviewStyle()"></div>
 							</div>
 
@@ -5035,6 +5212,10 @@ Interface.definePanels(function() {
 
 							<div ref="texture_canvas_wrapper" id="texture_canvas_wrapper" :key="'texture_canvas_wrapper'" v-show="texture && texture.error != 1"></div>
 							<img style="object-fit: fill; opacity: 0.02; mix-blend-mode: screen;" v-if="texture == 0 && !box_uv" src="./assets/missing_blend.png">
+
+							<svg id="uv_tiling_grid" viewBox="0 0 3 3" preserveAspectRatio="none" v-if="tiling_grid && isTilingVisible()">
+								<path d="M1 0V3M2 0V3M0 1H3M0 2H3" />
+							</svg>
 
 							<svg id="uv_texture_grid" v-if="pixel_grid && mode == 'paint' && texture && texture.width">
 								<path :d="textureGrid" :style="{strokeWidth: textureGridStroke}" />
@@ -5074,7 +5255,7 @@ Interface.definePanels(function() {
 
 							<svg id="texture_selection_polygon" v-if="texture_selection_polygon.length">
 								<path :d="getTextureSelectionPolygon()" />
-								<circle :cx="texture_selection_polygon[0][0] / texture.width * inner_width + 1" :cy="texture_selection_polygon[0][1] / texture.width * inner_width + 1" r="7" :class="{closed: isSelectionPolygonClosed()}" />
+								<circle :cx="texture_selection_polygon[0][0] / texture.width * inner_width + 1" :cy="(texture_selection_polygon[0][1] - (texture.frameCount ? texture.currentFrame * texture.display_height : 0)) / texture.width * inner_width + 1" r="7" :class="{closed: isSelectionPolygonClosed()}" />
 							</svg>
 
 							<svg id="uv_selection_outline" v-if="mode == 'paint'">
@@ -5121,6 +5302,11 @@ Interface.definePanels(function() {
 				</div>
 			`
 		}
+	})
+	Object.defineProperty(UVEditor.panel, 'icon', {
+		get() {
+			return Modes.paint ? 'note_alt' : 'photo_size_select_large'
+		},
 	})
 	UVEditor.panel.on('move_to', (data) => {
 		if (!Blockbench.isMobile) {

@@ -5,6 +5,8 @@ import { clipboard, currentwindow, dialog, fs, ipcRenderer } from "../native_api
 import { invertMolang } from "../util/molang";
 import { ScopeColors } from "../multi_file_editing";
 import { nextTick } from "vue";
+import { dragHelper } from "../util/drag_helper";
+import { definePanels } from "../interface/panels";
 
 export class AnimationItem {
 	constructor() {}
@@ -94,7 +96,11 @@ export class Animation extends AnimationItem {
 						if (element) {
 							animator = this.animators[uuid] = new element.constructor.animator(uuid, this, animator_blueprint.name);
 						}
-						animator.extend(animator_blueprint);
+						if (animator) {
+							animator.extend(animator_blueprint);
+						} else {
+							console.warn(`No matching element was found for the animator with the UUID "${uuid}" of type "${animator_blueprint.type}" in "${this.name}"`, animator_blueprint);
+						}
 					} else {
 						// Bone
 						let uuid = isUUID(key) && key;
@@ -156,7 +162,7 @@ export class Animation extends AnimationItem {
 	}
 	compileBedrockAnimation() {
 		console.warn('"Animation.compileBedrockAnimation" is deprecated')
-		return AnimationCodec.codecs.bedrock.compileAnimation()
+		return AnimationCodec.codecs.bedrock.compileAnimation(this)
 	}
 	sampleIK(sample_rate = settings.animation_sample_rate.value) {
 		let interval = 1 / Math.clamp(sample_rate, 1, 144);
@@ -165,27 +171,22 @@ export class Animation extends AnimationItem {
 
 		if (!NullObject.all.find(null_object => null_object.ik_target && this.getBoneAnimator(null_object)?.position.length)) return samples;
 
+		let ik_null_objects = NullObjectAnimator.sortByIKDependencies(NullObject.all.filter(node => node.ik_target));
+
 		Timeline.time = 0;
 		while (Timeline.time <= this.length && Timeline.time <= 200) {
 			// Bones
 			Animator.showDefaultPose(true);
 			
-			Group.all.forEach(node => {
-				Animator.resetLastValues();
-				Animator.animations.forEach(animation => {
-					let multiplier = animation.blend_weight ? Math.clamp(Animator.MolangParser.parse(animation.blend_weight), 0, Infinity) : 1;
-					if (animation.playing) {
-						animation.getBoneAnimator(node)?.displayFrame(multiplier);
-					}
-				})
-			})
-			Outliner.elements.forEach(node => {
+			Group.all.concat(Outliner.elements).forEach(node => {
 				if (!node.constructor.animator) return;
 				Animator.resetLastValues();
-				let animator = this.getBoneAnimator(node);
-				if (!animator) return;
 				let multiplier = this.blend_weight ? Math.clamp(Animator.MolangParser.parse(this.blend_weight), 0, Infinity) : 1;
-				animator.displayPosition(animator.interpolate('position'), multiplier);
+				this.getBoneAnimator(node)?.displayFrame(multiplier);
+			})
+			ik_null_objects.forEach(node => {
+				let animator = this.getBoneAnimator(node);
+				if (!animator || !animator.displayIK) return;
 				let bone_frame_rotation = animator.displayIK(true);
 				for (let uuid in bone_frame_rotation) {
 					if (!samples[uuid]) samples[uuid] = [];
@@ -351,34 +352,35 @@ export class Animation extends AnimationItem {
 			}
 		}
 	}
-	getBoneAnimator(group) {
-		if (!group && Group.first_selected) {
-			group = Group.first_selected;
-		} else if (!group && (Outliner.selected[0] && Outliner.selected[0].constructor.animator)) {
-			group = Outliner.selected[0];
-		} else if (!group) {
+	getBoneAnimator(node) {
+		if (!node && Group.first_selected) {
+			node = Group.first_selected;
+		} else if (!node && (Outliner.selected[0] && Outliner.selected[0].constructor.animator)) {
+			node = Outliner.selected[0];
+		} else if (!node) {
 			return;
 		}
-		if (!group.constructor.animator) return;
-		if (group.scope && group.scope != this.scope && Project.getMultiFileRuleset()?.scope_isolated_animations) return;
+		if (!node.constructor.animator) return;
+		if (node.scope && node.scope != this.scope && Project.getMultiFileRuleset()?.scope_isolated_animations) return;
 
-		let uuid = group.uuid;
+		let uuid = node.uuid;
 		if (!this.animators[uuid]) {
 			let match;
 			for (let uuid2 in this.animators) {
+				if (node instanceof Group == false) break;
 				let animator = this.animators[uuid2];
 				if (
-					animator instanceof BoneAnimator &&
-					animator._name && animator._name.toLowerCase() === group.name.toLowerCase() &&
+					animator instanceof BoneAnimator && animator.type == 'bone' &&
+					animator._name && animator._name.toLowerCase() === node.name.toLowerCase() &&
 					!animator.group
 				) {
 					match = animator;
-					match.uuid = group.uuid;
+					match.uuid = node.uuid;
 					this.removeAnimator(uuid2);
 					break;
 				}
 			}
-			this.animators[uuid] = match || new group.constructor.animator(uuid, this);
+			this.animators[uuid] = match || new node.constructor.animator(uuid, this);
 		}
 		return this.animators[uuid];
 	}
@@ -651,6 +653,7 @@ export class Animation extends AnimationItem {
 		dialog.show();
 	}
 }
+export const BBAnimation = Animation;
 	Object.defineProperty(Animation, 'all', {
 		get() {
 			return Project.animations || [];
@@ -1066,11 +1069,36 @@ BARS.defineActions(function() {
 			let ik_samples = animation.sampleIK(animation.snapping);
 
 			let keyframes = [];
+
+			// Remove IK keyframes to disable IK on baked chains
+			for (let n of NullObject.all) {
+				let target = [...Group.all, ...ArmatureBone.all, ...Locator.all].find(node => node.uuid == n.ik_target);
+				if (!target) continue;
+				let animator = animation.getBoneAnimator(n);
+				let kfs = animator?.keyframes;
+				if (!kfs) continue;
+				keyframes.push(...kfs);
+			}
 			Undo.initEdit({keyframes});
+
+			keyframes.slice().forEach(kf => kf.remove());
+			keyframes.empty();
 			
 			for (let uuid in ik_samples) {
 				let animator = animation.animators[uuid];
-				ik_samples[uuid].forEach(({array}) => {
+				let node = animator.group ?? animator.element;
+				ik_samples[uuid].forEach(({array, euler}) => {
+					if (!node.rotation.allEqual(0)) {
+						let base = Reusable.quat1.setFromEuler(node.scene_object.fix_rotation);
+						let add = Reusable.quat2.setFromEuler(euler);
+						base.premultiply(add);
+						euler.setFromQuaternion(base);
+						array.V3_set(
+							Math.radToDeg(euler.x - node.scene_object.fix_rotation.x),
+							Math.radToDeg(euler.y - node.scene_object.fix_rotation.y),
+							Math.radToDeg(euler.z - node.scene_object.fix_rotation.z)
+						);
+					}
 					array[0] = Math.roundTo(array[0], 4);
 					array[1] = Math.roundTo(array[1], 4);
 					array[2] = Math.roundTo(array[2], 4);
@@ -1088,6 +1116,7 @@ BARS.defineActions(function() {
 				animator.addToTimeline();
 			}
 			
+			Animator.preview();
 			Undo.finishEdit('Bake IK rotations');
 		}
 	})
@@ -1107,7 +1136,9 @@ BARS.defineActions(function() {
 					if (!animation.playing) return;
 					let animator = animation.getBoneAnimator(node);
 					if (!animator) return;
-					let multiplier = animation.blend_weight ? Math.clamp(Animator.MolangParser.parse(animation.blend_weight), 0, Infinity) : 1;
+					let multiplier = (animation.blend_weight && settings.preview_blend_weight.value)
+						? Math.clamp(Animator.MolangParser.parse(animation.blend_weight), 0, Infinity)
+						: 1;
 					
 					if (animator.channels.rotation) {
 						let rotation = animator.interpolate('rotation');
@@ -1656,7 +1687,7 @@ BARS.defineActions(function() {
 })
 
 
-Interface.definePanels(function() {
+definePanels(function() {
 
 	function eventTargetToAnim(target) {
 		let target_node = target;
@@ -1670,6 +1701,19 @@ Interface.definePanels(function() {
 			}
 		}
 		return [AnimationItem.all.find(anim => anim.uuid == target_node.attributes.anim_id.value), target_node];
+	}
+	function eventTargetToAnimGroup(target) {
+		let target_node = target;
+		let i = 0;
+		while (target_node && target_node.classList && !target_node.classList.contains('animation_file')) {
+			if (i < 7 && target_node) {
+				target_node = target_node.parentNode;
+				i++;
+			} else {
+				return undefined;
+			}
+		}
+		return target_node;
 	}
 	function getOrder(loc, obj) {
 		if (!obj) {
@@ -1761,6 +1805,79 @@ Interface.definePanels(function() {
 						Animation.prototype.group_menu.open(event, id);
 					}
 				},
+				dragAnimationGroup(name, e1) {
+					const vue_instance = this;
+					let group_name_key = this.group_animations_by_file ? 'path' : 'group_name';
+					let helper;
+					let order = -1;
+					let target_id;
+					dragHelper(e1, {
+						start_distance: 10,
+						onStart() {
+							if (open_menu) open_menu.hide();
+							helper = document.createElement('div');
+							helper.id = 'animation_drag_helper';
+							let span = document.createElement('span');	span.innerText = name;	helper.append(span);
+							document.body.append(helper);
+						},
+						onMove(context) {
+							let e2 = context.event;
+							if (e2) e2.preventDefault();
+							
+							helper.style.left = `${e2.clientX}px`;
+							helper.style.top = `${e2.clientY}px`;
+
+							// drag
+							$('.drag_hover').removeClass('drag_hover');
+							$('.animation_file[order]').attr('order', null);
+
+							let target = document.elementFromPoint(e2.clientX, e2.clientY);
+							let drop_target_node = eventTargetToAnimGroup(target);
+							if (drop_target_node) {
+								target_id = drop_target_node.getAttribute('group_id');
+								var location = e2.clientY - $(drop_target_node).offset().top;
+								order = Math.sign(location - drop_target_node.clientHeight/2);
+								drop_target_node.setAttribute('order', order)
+								drop_target_node.classList.add('drag_hover');
+							}
+						},
+						onEnd(context) {
+							if (helper) helper.remove();
+							$('.drag_hover').removeClass('drag_hover');
+							$('.animation[order]').attr('order', null);
+
+							let current_order = Object.keys(vue_instance.files);
+
+							let current_index = current_order.indexOf(name);
+							let target_index = current_order.indexOf(target_id);
+							if (current_index == -1 || target_index == -1) return;
+							if (current_index < target_index) target_index--;
+							if (order == 1) target_index++;
+							if (order[target_index] == name) return;
+
+							let new_order = current_order.slice();
+							new_order.remove(name)
+							new_order.splice(target_index, 0, name);
+							
+							Undo.initEdit({animations: Animation.all, animation_controllers: AnimationController.all});
+
+							const updateArray = (array) => {
+								let copy = array.slice();
+								array.empty();
+								for (let name of new_order) {
+									array.push(...copy.filter(anim => anim[group_name_key] == name));
+								}
+								// Failsafe
+								copy.forEach(anim => array.safePush(anim));
+							}
+							updateArray(Animation.all);
+							updateArray(AnimationController.all);
+
+							Undo.finishEdit('Reorder animation groups');
+
+						}
+					});
+				},
 				dragAnimation(e1) {
 					if (getFocusedTextInput()) return;
 					if (e1.button == 1 || e1.button == 2) return;
@@ -1768,10 +1885,13 @@ Interface.definePanels(function() {
 					
 					let [anim] = eventTargetToAnim(e1.target);
 					if (!anim || anim.locked) {
-						function off(e2) {
-							removeEventListeners(document, 'mouseup touchend', off);
+
+						// Group?
+						let head = [e1.target, e1.target?.parentNode].find(node => node?.classList.contains('animation_file_head'));
+						if (head) {
+							let name = head.parentNode.getAttribute('group_id');
+							this.dragAnimationGroup(name, e1);
 						}
-						addEventListeners(document, 'mouseup touchend', off);
 						return;
 					};
 
@@ -2013,7 +2133,7 @@ Interface.definePanels(function() {
 					@touchstart="dragAnimation($event)"
 					@contextmenu.stop.prevent="openMenu($event)"
 				>
-					<li v-for="(file, key) in files" :key="key" class="animation_file" @contextmenu.prevent.stop="showFileContextMenu($event, key)">
+					<li v-for="(file, key) in files" :key="key" :group_id="key" class="animation_file" @contextmenu.prevent.stop="showFileContextMenu($event, key)">
 						<div class="animation_file_head" v-if="!file.hide_head" v-on:click.stop="toggle(key)">
 							<i v-on:click.stop="toggle(key)" class="icon-open-state fa" :class=\'{"fa-angle-right": files_folded[key], "fa-angle-down": !files_folded[key]}\'></i>
 							<label :title="key">{{ file.name }}</label>
@@ -2073,4 +2193,4 @@ Interface.definePanels(function() {
 	})
 })
 
-Object.assign(window, {AnimationItem, Animation});
+Object.assign(window, {AnimationItem, Animation, BBAnimation});

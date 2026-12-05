@@ -6,7 +6,7 @@ import { Panels, updateInterfacePanels, updatePanelSelector, updateSidebarOrder 
 import { Prop } from "./misc"
 import { Outliner } from "./outliner/outliner"
 import { ReferenceImage } from "./preview/reference_images"
-import { createApp } from "vue"
+import { ComponentPublicInstance, createApp } from "vue"
 
 interface ModeOptions {
 	id?: string
@@ -37,7 +37,7 @@ export class Mode extends KeybindItem {
 	hide_toolbars: boolean
 	hide_sidebars: boolean
 	hide_status_bar: boolean
-	vue?: Vue.ComponentPublicInstance
+	vue?: ComponentPublicInstance
 
 	onSelect?: () => void
 	onUnselect?: () => void
@@ -47,7 +47,6 @@ export class Mode extends KeybindItem {
 			data = id;
 			id = data.id;
 		}
-		// @ts-ignore
 		super(id, data)
 		this.id = id;
 		this.name = data.name || tl('mode.'+this.id);
@@ -81,6 +80,10 @@ export class Mode extends KeybindItem {
 	}
 	/**Selects the mode */
 	select() {
+		if (Toolbox.original instanceof Tool) {
+			Toolbox.original.select();
+			delete Toolbox.original;
+		}
 		if (Modes.selected instanceof Mode) {
 			Modes.selected.unselect();
 		}
@@ -129,7 +132,7 @@ export class Mode extends KeybindItem {
 		} else if (default_tool instanceof Tool) {
 			if (default_tool != Toolbox.selected) default_tool.select();
 		} else {
-			if (BarItems.move_tool != Toolbox.selected) (BarItems.move_tool as Tool).select();
+			if (BarItems.move_tool != Toolbox.selected) BarItems.move_tool.select();
 		}
 		updateInterface();
 		updateSelection();
@@ -165,7 +168,7 @@ export const Modes = {
 	get id() {
 		return Mode.selected ? Mode.selected.id : ''
 	},
-	vue: null as Vue.ComponentPublicInstance | null,
+	vue: null as ComponentPublicInstance | null,
 	selected: false as boolean | Mode,
 	previous_id: '',
 	options: {} as Record<string, Mode>,

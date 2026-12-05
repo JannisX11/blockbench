@@ -7,6 +7,7 @@ import { PointerTarget } from "../interface/pointer_target"
 import { markerColors } from "../marker_colors"
 import { ScopeColors } from "../multi_file_editing"
 import { defineComponent, nextTick } from "vue"
+import { definePanels } from "../interface/panels"
 
 export const Outliner = {
 	ROOT: 'root',
@@ -57,7 +58,7 @@ export const Outliner = {
 		},
 		shade: {
 			id: 'shade',
-			condition: {modes: ['edit'], features: ['java_cube_shading_properties']},
+			condition: {modes: ['edit'], features: ['java_cube_shading_properties'], method: () => !Format.java_cube_shade_direction_override},
 			title: tl('switches.shade'),
 			icon: 'fa-star',
 			icon_off: 'far.fa-star',
@@ -148,18 +149,21 @@ export const Outliner = {
 		return result;
 	},
 	loadJSON(array, add_to_project) {
+		const handled = new Set();
 		function iterate(array, save_array, addGroup) {
 			for (let item of array) {
 				if (typeof item === 'string') {
 
 					let obj = OutlinerNode.uuids[item];
 					if (obj) {
+						handled.add(item);
 						obj.removeFromParent();
 						save_array.push(obj);
 						obj.parent = addGroup;
 					}
 				} else {
 					let obj = OutlinerNode.uuids[item.uuid];
+					handled.add(item.uuid);
 
 					// Legacy group support
 					if (item && item.name != undefined) {
@@ -203,6 +207,20 @@ export const Outliner = {
 			})
 		}
 		iterate(array, Outliner.root, 'root');
+
+		// Add unhandled nodes to outliner end
+		if (!add_to_project) {
+			let all = Group.all.concat(Outliner.elements);
+			if (all.length != handled.size) {
+				console.warn('Potential outliner mismatch detected:', `${all.length} vs ${handled.size}`);
+				for (let node of Group.all.concat(Outliner.elements)) {
+					if (handled.has(node.uuid)) continue;
+					Outliner.root.push(node);
+					node.parent = Outliner.ROOT;
+					console.warn('Existing element missing in outliner. Adding to root instead.', node);
+				}
+			}
+		}
 	}
 }
 Object.defineProperty(window, 'elements', {
@@ -324,7 +342,10 @@ export class NodePreviewController extends EventSystem {
 			if (Modes.paint && settings.outlines_in_paint_mode.value === false) {
 				mesh.outline.visible = false;
 			} else {
-				mesh.outline.visible = element.selected;
+				mesh.outline.visible = element.selected || (settings.constant_outlines.value && !(element instanceof TextureMesh));
+				if (mesh.outline.material == Canvas.outlineMaterial || mesh.outline.material == Canvas.outlineUnselectedMaterial) {
+					mesh.outline.material = element.selected ? Canvas.outlineMaterial : Canvas.outlineUnselectedMaterial;
+				}
 			}
 		}
 
@@ -434,7 +455,7 @@ export function moveOutlinerSelectionTo(item, target, order = 0, options = {}) {
 		return;
 	}
 	if (duplicate) {
-		Undo.initEdit({elements: [], outliner: true, selection: true}, options.amended);
+		Undo.initEdit({elements: [], groups: [], outliner: true, selection: true}, options.amended);
 		Outliner.selected.empty();
 	} else {
 		Undo.initEdit({
@@ -453,6 +474,9 @@ export function moveOutlinerSelectionTo(item, target, order = 0, options = {}) {
 			if (Format.per_group_texture && item.preview_controller.updateFaces) {
 				item.preview_controller.updateFaces(item);
 			}
+		}
+		if (item.preview_controller.updateGeometry) {
+			item.preview_controller.updateGeometry(item);
 		}
 	}
 	let matrix1 = new THREE.Matrix4();
@@ -528,7 +552,7 @@ export function moveOutlinerSelectionTo(item, target, order = 0, options = {}) {
 	}
 	updateSelection();
 	if (duplicate) {
-		Undo.finishEdit('Duplicate selection', {elements: Outliner.selected, outliner: true, selection: true, groups: Group.selected})
+		Undo.finishEdit('Duplicate selection', {elements: Outliner.selected, outliner: true, selection: true, groups: Group.all.filter(g => g.selected)})
 	} else {
 		Undo.finishEdit('Move elements in outliner')
 	}
@@ -578,7 +602,6 @@ export function canAddOutlinerSelectionTo(target, clicked_on) {
 	if (clicked_on instanceof OutlinerElement && !clicked_on.selected) {
 		nodes_to_move = [clicked_on];
 	} else {
-		if (target.selected) return false;
 		nodes_to_move = Outliner.selected.concat(Group.selected).filter(element => element.parent == 'root' || element.parent.selected != true);
 	}
 	return canAddOutlinerNodesTo(nodes_to_move, target);
@@ -737,7 +760,6 @@ SharedActions.add('duplicate', {
 	condition: () => Modes.edit && Group.first_selected,
 	priority: -1,
 	run() {
-		let cubes_before = elements.length;
 		Undo.initEdit({outliner: true, elements: [], groups: [], selection: true});
 		let all_original = [];
 		for (let group of Group.multi_selected) {
@@ -746,10 +768,12 @@ SharedActions.add('duplicate', {
 
 		let all_new = [];
 		let new_groups = [];
-		let old_selected_groups = Group.multi_selected.slice();
+		let groups_to_duplicate = Group.selected.filter(g => g.parent.selected != true);
 		Group.multi_selected.empty();
-		for (let group of old_selected_groups) {
-			group.selected = false;
+		for (let group of Group.all) {
+			if (group.selected) group.selected = false;
+		}
+		for (let group of groups_to_duplicate) {
 			let new_group = group.duplicate();
 			new_group.forEachChild(g => all_new.push(g), Group, true);
 			new_group.multiSelect();
@@ -757,7 +781,12 @@ SharedActions.add('duplicate', {
 		}
 
 		updateSelection();
-		Undo.finishEdit('Duplicate group', {outliner: true, elements: elements.slice().slice(cubes_before), groups: new_groups, selection: true});
+		Undo.finishEdit('Duplicate group', {
+			outliner: true,
+			elements: Outliner.selected,
+			groups: Group.all.filter(g => g.selected),
+			selection: true
+		});
 
 		if (Animation.all.length) {
 			let affected_anims = Animation.all.filter(a => all_original.find(bone => a.animators[bone.uuid]?.keyframes.length));
@@ -791,20 +820,61 @@ SharedActions.add('duplicate', {
 })
 SharedActions.add('duplicate', {
 	subject: 'outliner',
-	condition: () => Modes.edit && Outliner.selected.length,
+	condition: () => Modes.edit && Outliner.selected.find(element => element.getTypeBehavior('duplicatable') != false),
 	priority: -2,
 	run() {
 		let added_elements = [];
-		Undo.initEdit({elements: added_elements, outliner: true, selection: true})
-		Outliner.selected.slice().forEachReverse(function(obj, i) {
+		Undo.initEdit({elements: added_elements, outliner: true, selection: true});
+		let list = Outliner.selected.slice();
+		Outliner.selected.empty();
+		list.forEachReverse(function(obj, i) {
 			if (obj.parent instanceof OutlinerElement && obj.parent.selected) return;
+			if (obj.getTypeBehavior('duplicatable') == false) {
+				obj.markAsSelected();
+				return;
+			}
 			let copy = obj.duplicate();
 			added_elements.push(copy);
-			Outliner.selected[i] = copy;
+			if ('forEachChild' in copy) {
+				copy.forEachChild(child => {
+					if (child instanceof OutlinerElement) added_elements.push(child);
+				})
+			}
+			copy.markAsSelected();
 		})
+		// Remap references
+		let map = Clipbench.duplicate_map;
+		map.forEach((copy, orig) => {
+			if (copy instanceof NullObject) {
+				for (let property of ['ik_source', 'ik_target', 'ik_pole']) {
+					let uuid = copy[property];
+					if (!uuid) continue;
+					let previous = list.find(obj => obj.uuid == uuid);
+					if (previous) {
+						copy[property] = map.get(previous)?.uuid ?? '';
+					}
+				}
+			} else if (copy instanceof ArmatureBone) {
+				let orig_armature = orig.getArmature();
+				let orig_meshes = orig_armature.children.filter(c => c instanceof Mesh);
+				for (let key in orig.vertex_weights) {
+					let [mesh_id, vkey] = key.split(':');
+					if (!vkey) continue;
+					let weight = orig.vertex_weights[key];
+					let mesh = orig_meshes.find(m => m.uuid.startsWith(mesh_id));
+					if (!mesh) continue;
+					// If only the bone was duplicated, the mesh was not copied, and the weights the copy inherited already reference it
+					let mesh_copy = map.get(mesh);
+					if (!mesh_copy) continue;
+					copy.setVertexWeight(mesh_copy, vkey, weight);
+					delete copy.vertex_weights[key];
+				}
+			}
+		});
 		BarItems.move_tool.select();
 		updateSelection();
-		Undo.finishEdit('Duplicate elements')
+		Undo.finishEdit('Duplicate elements');
+		Clipbench.duplicate_map = new Map();
 	}
 })
 SharedActions.add('select_all', {
@@ -877,8 +947,12 @@ BARS.defineActions(function() {
 			'add_texture_mesh',
 		]),
 		click(event) {
-			let fallback = this.side_menu.structure.map(id => BarItems[id]).find(x => Condition(x.condition));
-			if (fallback) fallback.click();
+			// Use first valid option in list
+			for (let action of this.side_menu.structure) {
+				if (typeof action == 'string') action = BarItems[action];
+				if (action instanceof Action == false || !Condition(action.condition)) continue;
+				return action.click();
+			}
 		}
 	});
 	new Toggle('outliner_toggle', {
@@ -975,14 +1049,16 @@ BARS.defineActions(function() {
 		icon: 'drive_file_move',
 		category: 'edit',
 		searchable: true,
-		children(element) {
+		children(context) {
+			let element = context instanceof OutlinerNode ? context : Outliner.selected[0] ?? Group.first_selected;
+			if (!element) return;
 			let nodes = [...getAllGroups(), ...Outliner.elements].filter(g => canAddOutlinerSelectionTo(g));
 			let menu_list = nodes.map(node => {
 				return {
 					name: node.name,
 					icon: node.icon,
 					color: markerColors[node.color % markerColors.length] && markerColors[node.color % markerColors.length].standard,
-					click(event) {
+					click(context, event) {
 						moveOutlinerSelectionAmend(element, node, event);
 						element.showInOutliner();
 					}
@@ -992,7 +1068,7 @@ BARS.defineActions(function() {
 				menu_list.splice(0, 0, {
 					name: 'Root',
 					icon: 'list_alt',
-					click(event) {
+					click(context, event) {
 						moveOutlinerSelectionAmend(element, undefined, event);
 					}
 				});
@@ -1000,7 +1076,7 @@ BARS.defineActions(function() {
 			return menu_list;
 		},
 		click(event) {
-			new Menu('move_to_group', this.children(this), {searchable: true}).open(event.target, this)
+			new Menu('move_to_group', this.children(), {searchable: true}).open(event.target, this)
 		}
 	})
 	new Action('sort_outliner', {
@@ -1053,7 +1129,7 @@ BARS.defineActions(function() {
 			for (let type in OutlinerElement.types) {
 				type_options[type] = tl(`data.${type}`);
 				if (type_options[type].includes('.')) {
-					type_options[type] = OutlinerElement.types[type].display_name || OutlinerElement.types[type].name;
+					type_options[type] = OutlinerElement.types[type].display_name || OutlinerElement.types[type].prototype.title || OutlinerElement.types[type].name;
 				}
 			}
 			new Dialog({
@@ -1165,14 +1241,14 @@ BARS.defineActions(function() {
 	})
 })
 
-Interface.definePanels(function() {
+definePanels(function() {
 
 	var VueTreeItem = defineComponent({
 		template: 
 		`<li class="outliner_node" v-bind:class="{ parent_li: node.children && node.children.length > 0}" v-bind:id="node.uuid" v-bind:style="{'--indentation': indentation}">` +
 			`<div
 				class="outliner_object"
-				v-bind:class="{ group: node.type === 'group', selected: node.selected }"
+				:class="getOutlinerNodeClasses(node)"
 				:element_type="node.type"
 				@contextmenu.prevent.stop="node.showContextMenu($event)"
 				@click="node.clickSelect($event, true)"
@@ -1183,7 +1259,7 @@ Interface.definePanels(function() {
 				//Opener
 				
 				`<i
-					v-if="node.children && node.children.some(isNodeDisplayed)"
+					v-if="node.children && options.update_conditions && node.children.some(isNodeDisplayed)"
 					@click.stop="node.isOpen = !node.isOpen" class="icon-open-state fa"
 					:class='{"fa-angle-right": !node.isOpen, "fa-angle-down": node.isOpen}'
 				></i>
@@ -1231,6 +1307,13 @@ Interface.definePanels(function() {
 		methods: {
 			isNodeDisplayed(node) {
 				return Outliner.isNodeDisplayed(node)
+			},
+			getOutlinerNodeClasses(node) {
+				let classes = [];
+				if (node.type === 'group') classes.push('group');
+				if (node.selected == true) classes.push('selected');
+				Blockbench.dispatchEvent('get_outliner_node_classes', {node, classes});
+				return classes;
 			},
 			nodeClass: function (node) {
 				if (node.isOpen) {
@@ -1394,7 +1477,7 @@ Interface.definePanels(function() {
 									node[key] = value;
 								})
 								// Update
-								Canvas.updateVisibility();
+								Canvas.updateView({elements: affected, element_aspects: {visibility: true}});
 								
 							} else if (!affected.includes(node) && (!node.locked || key == 'locked' || key == 'visibility')) {
 								let new_affected = [node];
@@ -1416,7 +1499,9 @@ Interface.definePanels(function() {
 									if (key == 'mirror_uv' && node.preview_controller.updateUV) node.preview_controller.updateUV(node);
 								})
 								// Update
-								if (key == 'visibility') Canvas.updateVisibility();
+								if (key == 'visibility') {
+									Canvas.updateView({elements: affected, element_aspects: {visibility: true}});
+								}
 								if (key == 'locked') updateSelection();
 							}
 						}
@@ -1521,10 +1606,12 @@ Interface.definePanels(function() {
 									Interface.createElement('label', {}, item.name)
 								]);
 								
-								if (item instanceof Group == false && Outliner.selected.length > 1) {
+								let all_nodes = Outliner.selected.concat(Group.selected);
+								let count = all_nodes.filter(node => node.parent == Outliner.ROOT || node.parent.selected == false).length;
+								if (count > 1) {
 									let counter = document.createElement('div');
 									counter.classList.add('outliner_drag_number');
-									counter.textContent = Outliner.selected.length.toString();
+									counter.textContent = count.toString();
 									helper.append(counter);
 								}
 								document.body.append(helper);
@@ -1678,6 +1765,15 @@ Interface.definePanels(function() {
 		}
 	})
 })
+
+if (location.href.endsWith('/blockbench/index.html')) {
+	// Debug helper
+	Object.defineProperty(window, 'N', {
+		get() {
+			return Group.first_selected || Outliner.selected[0];
+		}
+	})
+}
 
 Object.assign(window, {
 	Outliner,

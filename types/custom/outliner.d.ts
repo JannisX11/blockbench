@@ -69,6 +69,8 @@ interface TextureMeshOptions {
 	local_pivot?: ArrayVector3
 	rotation?: ArrayVector3
 	scale?: ArrayVector3
+	locked?: boolean
+	export?: boolean
 }
 declare class TextureMesh extends OutlinerElement {
 	constructor(options: Partial<TextureMeshOptions>, uuid?: string)
@@ -156,3 +158,9 @@ declare namespace Outliner {
 declare function compileGroups(undo: boolean, lut?: { [index: number]: number }): any[]
 
 declare function parseGroups(array: any[], import_reference?: Group, startIndex?: number): void
+
+/**
+ * Stops renaming edits currently happening in the outliner
+ * @param save_changes If true, changes to element names are saved. If false, they are reverted. Defaults to true
+ */
+declare function stopRenameOutliner(save_changes?: boolean): void

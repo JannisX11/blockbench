@@ -1,4 +1,5 @@
 import { isStringNumber } from "../util/math_util"
+import { EffectAnimator } from "./timeline_animators"
 
 Animator.MolangParser.context = {}
 Animator.MolangParser.global_variables = {
@@ -18,7 +19,7 @@ Animator.MolangParser.global_variables = {
 		return Timeline.time
 	},
 	get 'query.time_stamp'() {
-		return Math.floor(Timeline.time * 20) / 20
+		return Math.floor(Timeline.time * 20);
 	},
 	get 'query.all_animations_finished'() {
 		if (AnimationController.selected?.selected_state) {
@@ -219,7 +220,7 @@ export function getAllMolangExpressions() {
 }
 
 new ValidatorCheck('molang_syntax', {
-	condition: { features: ['animation_mode'] },
+	condition: { features: ['animation_mode', 'molang'] },
 	update_triggers: ['update_keyframe_selection', 'edit_animation_properties'],
 	run() {
 		let check = this
@@ -236,6 +237,13 @@ new ValidatorCheck('molang_syntax', {
 			}
 			if (clear_string.match(/^[+*/.,?=&<>|]/)) {
 				issues.push('Expression starts with an invalid character')
+			}
+			if (
+				clear_string.endsWith(';') &&
+				!clear_string.includes('return ') &&
+				!(instance instanceof Keyframe && instance.animator instanceof EffectAnimator)
+			) {
+				issues.push('Complex expression with no return value. Remove the semicolon or add a return statement')
 			}
 			if (
 				(clear_string.match(/[\w.]\s+[\w.]/) &&
@@ -1722,7 +1730,7 @@ export function sortAutocompleteResults(results, incomplete) {
 				})
 				.addQuery({
 					id: 'sign',
-					arguments: ['vaule'],
+					arguments: ['value'],
 				})
 				.addQuery({
 					id: 'copy_sign',

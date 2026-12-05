@@ -2,7 +2,7 @@ import { Blockbench } from '../api';
 import { THREE } from '../lib/libs';
 import { Armature } from '../outliner/types/armature';
 import { ArmatureBone } from '../outliner/types/armature_bone';
-import { Preview } from '../preview/preview';
+import { Preview, RaycastResult } from '../preview/preview';
 import { symmetrizeArmature } from './mirror_modeling';
 
 type CanvasClickData = RaycastResult
@@ -39,7 +39,7 @@ const raycaster = new THREE.Raycaster();
 function updateScreenSpaceVertexPositions(mesh: Mesh) {
 	if (screen_space_vertex_positions) return screen_space_vertex_positions;
 
-	const depth_check = (BarItems.weight_brush_xray as Toggle).value == false;
+	const depth_check = BarItems.weight_brush_xray.value == false;
 	let vec = new THREE.Vector3();
 	raycaster.ray.origin.setFromMatrixPosition(Preview.selected.camera.matrixWorld);
 	let raycasts = 0;
@@ -74,7 +74,6 @@ new Tool('weight_brush', {
 	category: 'tools',
 	cursor: 'crosshair',
 	toolbar: 'weight_brush',
-	// @ts-ignore
 	transformerMode: 'hidden',
 	selectElements: false,
 	modes: ['edit'],
@@ -112,9 +111,17 @@ new Tool('weight_brush', {
 
 		let undo_tracked = all_bones;
 		Undo.initEdit({elements: undo_tracked, mirror_modeling: false});
+
+		if (data.element && data.event instanceof PointerEvent && data.event.pointerType == 'touch') {
+			// Prevent rotate navigation on mobile
+			let v = Preview.selected.controls.enableRotate;
+			Preview.selected.controls.enableRotate = false;
+			setTimeout(() => Preview.selected.controls.enableRotate = v, 50);
+		}
 		
 		let last_click_pos = [0, 0];
 		const draw = (event: MouseEvent, data?: CanvasClickData|false) => {
+			if (Preview.selected.controls.hasMoved) return;
 			let radius = size_slider.get();
 			let click_pos = [
 				event.clientX - preview_offset.left,
@@ -124,7 +131,6 @@ new Tool('weight_brush', {
 			if (Math.pow(last_click_pos[0]-click_pos[0], 2) + Math.pow(last_click_pos[1]-click_pos[1], 2) < 30) {
 				return;
 			}
-			if (Preview.selected.controls.hasMoved) return;
 			last_click_pos = click_pos;
 
 			data = data ?? preview.raycast(event) as any;
@@ -175,15 +181,16 @@ new Tool('weight_brush', {
 				target_average_x += mesh.vertices[vkey][0];
 				affected_vkeys.add(vkey);
 			}
-			if ((BarItems.mirror_modeling as Toggle).value) {
-				symmetrizeArmature(armature, mesh, affected_vkeys);
+			if (BarItems.mirror_modeling.value) {
+				let mesh2 = symmetrizeArmature(armature, mesh, affected_vkeys);
+				if (mesh2) Mesh.preview_controller.updateGeometry(mesh2);
 			}
-			// @ts-ignore
 			Mesh.preview_controller.updateGeometry(mesh);
 		}
 		const stop = (event: MouseEvent) => {
 			document.removeEventListener('pointermove', draw);
 			document.removeEventListener('pointerup', stop);
+			updateSelection();
 
 			Undo.finishEdit('Paint vertex weights');
 		}
@@ -194,6 +201,7 @@ new Tool('weight_brush', {
 	},
 	onSelect() {
 		Canvas.updateView({elements: [...Mesh.all, ...ArmatureBone.all], element_aspects: {faces: true}});
+		Canvas.meshVertexMaterial.size = 5;
 		size_slider.update();
 		limit_slider.update();
 		Interface.addSuggestedModifierKey('ctrl', 'modifier_actions.subtract');
@@ -207,6 +215,7 @@ new Tool('weight_brush', {
 		setTimeout(() => {
 			Canvas.updateView({elements: [...Mesh.all, ...ArmatureBone.all], element_aspects: {faces: true}});
 		}, 0);
+		Canvas.meshVertexMaterial.size = 7;
 		Interface.removeSuggestedModifierKey('ctrl', 'modifier_actions.subtract');
 		Interface.removeSuggestedModifierKey('shift', 'modifier_actions.reduced_intensity');
 		Interface.removeSuggestedModifierKey('alt', 'modifier_actions.select_bone');
@@ -251,12 +260,42 @@ let blend_mode_select = new BarSelect('weight_brush_blend_mode', {
 })
 
 const vertex_weight_view_modes = ['vertex_weight', 'weighted_bone_colors'];
+const stale_weight_preview_meshes = new Set<Mesh>();
 function updateWeightPreview() {
 	if (Toolbox.selected.id == 'weight_brush' || 
 		vertex_weight_view_modes.includes(Project.view_mode)
 	) {
-		Canvas.updateView({elements: Mesh.all.filter(mesh => mesh.getArmature()), element_aspects: {geometry: true}});
+		let elements: Mesh[] = [];
+		for (let mesh of Mesh.all) {
+			if (!mesh.getArmature()) continue;
+			if (mesh.visibility) {
+				elements.push(mesh);
+				stale_weight_preview_meshes.delete(mesh);
+			} else {
+				stale_weight_preview_meshes.add(mesh);
+			}
+		}
+		Canvas.updateView({
+			elements,
+			element_aspects: {geometry: true},
+		});
 		if (Modes.animate) Animator.preview();
 	}
 }
 Blockbench.on('update_selection', updateWeightPreview);
+Mesh.preview_controller.on('update_visibility', ({element}: {element: Mesh}) => {
+	if (element.visibility && stale_weight_preview_meshes.has(element)) {
+		stale_weight_preview_meshes.delete(element);
+		Mesh.preview_controller.updateGeometry(element);
+	}
+});
+
+declare global {
+    interface BarItemRegistry {
+		weight_brush: Tool
+		slider_weight_brush_size: NumSlider
+		slider_weight_brush_limit: NumSlider
+		weight_brush_xray: Toggle
+		weight_brush_blend_mode: BarSelect
+    }
+}

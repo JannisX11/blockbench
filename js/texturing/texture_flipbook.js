@@ -37,7 +37,19 @@ export const TextureAnimator = {
 			let fps = Format.texture_mcmeta
 				? 1000 / Math.max(16.66, 50 * texture.frame_time)
 				: Math.max(1, texture.fps);
-			let frame = Math.floor((anim_time) * fps) % texture.frameCount;
+			let frame = Math.floor((anim_time) * fps);
+			if (texture.frame_order_type == 'custom' && texture.frame_order) {
+				let indices = texture.frame_order.split(/\s+/g).map(number => parseInt(number));
+				let frame_at_index = indices[frame%indices.length];
+				if (!isNaN(frame_at_index)) frame = frame_at_index;
+			} else if (texture.frame_order_type == 'backwards') {
+				frame = texture.frameCount - (frame % texture.frameCount) - 1;
+			} else if (texture.frame_order_type == 'back_and_forth') {
+				let length = texture.frameCount*2 - 2;
+				let mod = frame % length;
+				frame = (mod < texture.frameCount) ? mod : (length - (mod % texture.frameCount));
+			}
+			frame = frame % texture.frameCount;
 			if (frame != texture.currentFrame) {
 				texture.currentFrame = frame;
 				animated_textures.push(texture);
@@ -53,10 +65,14 @@ export const TextureAnimator = {
 			maxFrame = Math.max(maxFrame, tex.currentFrame);
 		})
 		Outliner.elements.forEach(el => {
-			if (!el.faces || !el.preview_controller.updateUV) return;
+			if (!el.preview_controller.updateUV) return;
 			let update = false
-			for (let face in el.faces) {
-				update = update || animated_textures.includes(el.faces[face].getTexture());
+			if (el.faces) {
+				for (let face in el.faces) {
+					update = update || animated_textures.includes(el.faces[face].getTexture());
+				}
+			} else if (el.getTexture) {
+				update = animated_textures.includes(el.getTexture());
 			}
 			if (update) {
 				el.preview_controller.updateUV(el, true);
@@ -142,7 +158,6 @@ BARS.defineActions(function() {
 		click() {
 			Texture.getDefault().propertiesDialog()
 			if (Format.texture_mcmeta && Texture.all.length) {
-				Texture.getDefault().propertiesDialog()
 				$('dialog div.form_bar_frame_time input').trigger('focus');
 			} else {
 				$('dialog div.form_bar_fps input').trigger('focus');
@@ -223,6 +238,11 @@ BARS.defineActions(function() {
 					form: {
 						about: {type: 'info', text: 'dialog.animated_texture_editor.code_reference.about'},
 						docs: {type: 'info', label: 'dialog.animated_texture_editor.code_reference.docs', text: `[${docs.replace('https://', '').substring(0, 36)}...](${docs})`},
+						warning: {
+							type: 'info',
+							text: '[Warning] Flipbook texture animations currently do not work on attachables due to Minecraft limitations!',
+							condition: Format.id == 'bedrock' && Project.BedrockEntityManager?.client_entity?.type == 'attachable'
+						},
 					},
 					component: {
 						// components: {VuePrismEditor},
@@ -573,10 +593,25 @@ BARS.defineActions(function() {
 							}).show();
 						},
 						sort(event) {
-							let selected = this.frames[this.frame_index];
-							var item = this.frames.splice(event.oldIndex, 1)[0];
-							this.frames.splice(event.newIndex, 0, item);
-							this.frame_index = this.frames.findIndex(frame => frame == selected);
+							let dragged = this.frames[this.frame_index];
+							let selected = this.frames.filter(f => f.selected);
+							if (selected.length > 1 && selected.includes(dragged)) {
+								this.frames.splice(event.oldIndex, 1)[0];// To line up indices
+								this.frames.forEach((frame, i) => {
+									if (frame.selected) this.frames.splice(i, 1, null);
+								})
+								this.frames.splice(event.newIndex, 0, ...selected);
+								while (this.frames.includes(null)) {
+									this.frames.remove(null);
+								}
+								this.frame_index = this.frames.findIndex(frame => frame == dragged);
+								let copy = this.frames.splice(0, Infinity);
+								Vue.nextTick(() => this.frames.replace(copy));
+							} else {
+								let item = this.frames.splice(event.oldIndex, 1)[0];
+								this.frames.splice(event.newIndex, 0, item);
+								this.frame_index = this.frames.findIndex(frame => frame == dragged);
+							}
 						},
 						openCode() {
 							displayCodeSuggestion(texture, this.frames.length, this.fps);
@@ -623,7 +658,10 @@ BARS.defineActions(function() {
 										@click="select(i, $event);"
 										@dblclick="setFrame(i)"
 									>
-										<label>{{ i }}</label>
+										<label>
+											{{ i }}
+											<p>({{ frame.initial_index }})</p>
+										</label>
 										<img class="checkerboard" :src="frame.data_url" width="105">
 									</li>
 								</ul>

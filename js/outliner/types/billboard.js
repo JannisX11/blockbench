@@ -8,6 +8,7 @@ export class BillboardFace extends CubeFace {
 		this.billboard = billboard;
 		this.uv = [0, 0, canvasGridSize()*2, canvasGridSize()*2]
 		this.rotation = 0;
+		this.color = Math.floor(Math.random()*markerColors.length);
 
 		if (data) {
 			this.extend(data)
@@ -287,6 +288,7 @@ export class Billboard extends OutlinerElement {
 		cube_faces: true,
 		movable: true,
 		resizable: true,
+		marker_color: true,
 		unique_name: false
 	}
 }
@@ -546,10 +548,8 @@ new NodePreviewController(Billboard, {
 	},
 	updateFacingCamera(element) {
 		//let scale = Preview.selected.calculateControlScale(billboard.getWorldPosition());
+		if (element.visibility == false) return;
 		let {mesh} = element;
-		let vec = Reusable.vec1;
-		let dummy_vec = Reusable.vec2;
-		let world_quat_inverse = mesh.parent.getWorldQuaternion(Reusable.quat1).invert();
 		let camera = Preview.selected.camera;
 		switch (element.facing_mode) {
 			case 'lookat': {
@@ -557,6 +557,8 @@ new NodePreviewController(Billboard, {
 				break;
 			}
 			case 'lookat_y': {
+				let vec = Reusable.vec1;
+				let dummy_vec = Reusable.vec2;
 				var v = vec.copy(camera.position);
 				dummy_vec.set(0, 0, 0);
 				mesh.localToWorld(dummy_vec);
@@ -565,11 +567,13 @@ new NodePreviewController(Billboard, {
 				break;
 			}
 			case 'rotate': {
+				let world_quat_inverse = mesh.parent.getWorldQuaternion(Reusable.quat1).invert();
 				mesh.rotation.copy(camera.rotation);
 				mesh.quaternion.premultiply(world_quat_inverse);
 				break;
 			}
 			case 'rotate_y': {
+				let world_quat_inverse = mesh.parent.getWorldQuaternion(Reusable.quat1).invert();
 				mesh.rotation.copy(camera.rotation);
 				mesh.rotation.reorder('YXZ');
 				mesh.rotation.x = mesh.rotation.z = 0;
@@ -704,8 +708,6 @@ new NodePreviewController(Billboard, {
 		this.dispatchEvent('update_painting_grid', {element: cube});
 	},
 	viewportRectangleOverlap(element, {projectPoint, rect_start, rect_end, preview}) {
-		if (BarItems.selection_mode.value != 'object' && Format.meshes && preview.selection.old_selected.find(el => el instanceof Mesh)) return;
-
 		let {mesh} = element;
 		let vector = Reusable.vec2;
 
@@ -733,11 +735,13 @@ new NodePreviewController(Billboard, {
 	}
 })
 
-Blockbench.on('update_camera_position', e => {
+function updateBillboardOrientation() {
 	Billboard.all.forEach(billboard => {
 		Billboard.preview_controller.updateFacingCamera(billboard);
 	})
-})
+}
+Blockbench.on('update_camera_position', updateBillboardOrientation);
+Blockbench.on('select_project', updateBillboardOrientation);
 
 BARS.defineActions(function() {
 	new Action({

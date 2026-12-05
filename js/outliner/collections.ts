@@ -13,7 +13,7 @@ import { Action } from '../interface/actions'
 import { Clipbench } from "../copy_paste";
 import { getFocusedTextInput } from "../interface/keyboard";
 import { tl } from "../languages";
-import { Panel } from "../interface/panels";
+import { definePanels, Panel } from "../interface/panels";
 import { FormElementOptions } from "../interface/form";
 import { fs } from "../native_apis";
 import { Filesystem } from "../file_system";
@@ -102,7 +102,7 @@ export class Collection {
 				if (node instanceof Group) {
 					node.multiSelect();
 				} else {
-					Outliner.selected.safePush(node);
+					node.markAsSelected(true);
 				}
 			}
 			i++;
@@ -151,10 +151,10 @@ export class Collection {
 	 */
 	getVisibility(): boolean {
 		let match = this.getChildren().find(node => {
-			return node && 'visibility' in node && typeof node.visibility == 'boolean';
+			return node && typeof node.visibility == 'boolean';
 		});
-		// @ts-ignore
-		return match ? match.visibility : true;
+		// @ts-inore
+		return match ? ('visibility' in match ? !!match.visibility : true) : true;
 	}
 	/**
 	 * Get all children, including indirect ones
@@ -222,7 +222,7 @@ export class Collection {
 		all.forEach(node => {
 			node.visibility = state;
 		})
-		Canvas.updateView({elements, element_aspects: {visibility: true}});
+		Canvas.updateView({elements, element_aspects: {visibility: true}, groups, group_aspects: {visibility: true}});
 		Undo.finishEdit('Toggle collection visibility');
 	}
 	/**
@@ -269,7 +269,6 @@ export class Collection {
 				group: []
 			}
 			for (let child of collection.getChildren()) {
-				// @ts-ignore
 				let type = child.type;
 				if (!types[type]) types[type] = [];
 				types[type].push(child);
@@ -280,7 +279,7 @@ export class Collection {
 					list.push({
 						name: node.name,
 						uuid: node.uuid,
-						icon: key == 'group' ? Group.prototype.icon : OutlinerElement.types[key].prototype.icon
+						icon: key == 'group' ? Group.prototype.icon : types[key][0].icon
 					})
 				}
 			}
@@ -339,7 +338,7 @@ export class Collection {
 						this.selected.empty();
 					},
 					addWithFilter(this: PropertiesComponentData, event) {
-						// @ts-ignore
+						// @ts-expect-error
 						BarItems.select_window.click(event, {returnResult: ({elements, groups}) => {
 							for (let node of elements.concat(groups)) {
 								if (!this.content.find(node2 => node2.uuid == node.uuid)) {
@@ -537,13 +536,11 @@ new Property(Collection, 'boolean', 'visibility', {default: false});
 
 Object.defineProperty(Collection, 'all', {
 	get() {
-		// @ts-ignore
 		return Project.collections
 	}
 })
 Object.defineProperty(Collection, 'selected', {
 	get() {
-		// @ts-ignore
 		return Project ? Project.collections.filter(c => c.selected) : [];
 	}
 })
@@ -642,7 +639,7 @@ BARS.defineActions(() => {
 	})
 })
 
-Interface.definePanels(function() {
+definePanels(function() {
 
 	function eventTargetToCollection(target: HTMLElement): [Collection?, HTMLElement?] {
 		let target_node: HTMLElement | undefined = target;
@@ -822,7 +819,6 @@ Interface.definePanels(function() {
 						group: []
 					}
 					for (let child of collection.getChildren()) {
-						// @ts-ignore
 						let type = child.type;
 						if (!types[type]) types[type] = [];
 						types[type].push(child);
@@ -833,7 +829,7 @@ Interface.definePanels(function() {
 						list.push({
 							count: types[key].length == 1 ? '' : types[key].length,
 							name: types[key].length == 1 ? types[key][0].name : '',
-							icon: key == 'group' ? Group.prototype.icon : OutlinerElement.types[key].prototype.icon
+							icon: key == 'group' ? Group.prototype.icon : types[key][0].icon
 						})
 					}
 					return list;

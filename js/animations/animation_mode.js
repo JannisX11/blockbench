@@ -4,6 +4,7 @@ import { Mode } from "../modes";
 import { clipboard, fs } from "../native_apis";
 import { openMolangEditor } from "./molang_editor";
 import './mirror_animating'
+import { definePanels } from "../interface/panels";
 
 export const Animator = {
 	get possible_channels() {
@@ -48,9 +49,9 @@ export const Animator = {
 		Animator.MolangParser.resetVariables();
 		processVariablePlaceholderText(Project.variable_placeholders);
 
-		scene.add(WinterskyScene.space);
+		Canvas.scene.add(WinterskyScene.space);
 		WinterskyScene.global_options.tick_rate = settings.particle_tick_rate.value;
-		if (settings.motion_trails.value) scene.add(Animator.motion_trail);
+		if (settings.motion_trails.value) Canvas.scene.add(Animator.motion_trail);
 		Animator.motion_trail.no_export = true;
 
 		if (!Animator.timeline_node) {
@@ -71,6 +72,7 @@ export const Animator = {
 		if (Group.first_selected) {
 			Group.first_selected.select();
 		}
+		Vue.nextTick(Timeline.vue.updateScroll);
 		BarItems.slider_animation_length.update();
 		if (Panels.transform) {
 			Toolbars.element_origin.toPlace('bone_origin')
@@ -81,9 +83,9 @@ export const Animator = {
 		Timeline.pause()
 		Animator.open = false;
 
-		scene.remove(WinterskyScene.space);
-		scene.remove(Animator.motion_trail);
-		scene.remove(Animator.onion_skin_object);
+		Canvas.scene.remove(WinterskyScene.space);
+		Canvas.scene.remove(Animator.motion_trail);
+		Canvas.scene.remove(Animator.onion_skin_object);
 		Animator.resetParticles(true);
 
 		three_grid.position.z = three_grid.position.x;
@@ -113,7 +115,7 @@ export const Animator = {
 			}
 		}
 		Blockbench.dispatchEvent('display_default_pose', {reduced_updates});
-		if (!reduced_updates) scene.updateMatrixWorld()
+		if (!reduced_updates) Canvas.scene.updateMatrixWorld()
 	},
 	resetParticles(optimized) {
 		for (var path in Animator.particle_effects) {
@@ -135,6 +137,7 @@ export const Animator = {
 			}
 		}
 		if (!target) return;
+		if (!settings.motion_trails.value) return;
 		let animation = Animation.selected;
 		let currentTime = Timeline.time;
 		let step = Timeline.getStep();
@@ -166,7 +169,9 @@ export const Animator = {
 
 		function displayTime(time) {
 			Timeline.time = time;
-			let multiplier = animation.blend_weight ? Math.clamp(Animator.MolangParser.parse(animation.blend_weight), 0, Infinity) : 1;
+			let multiplier = (animation.blend_weight && settings.preview_blend_weight.value)
+				? Math.clamp(Animator.MolangParser.parse(animation.blend_weight), 0, Infinity)
+				: 1;
 
 			bone_stack.forEach(node => {
 				let mesh = node.mesh;
@@ -270,7 +275,7 @@ export const Animator = {
 			i++;
 			Timeline.time = time;
 			Animator.showDefaultPose(true);
-			Animator.stackAnimations(Animation.all.filter(a => a.playing), false);
+			Animator.stackAnimations(Animation.all.filter(a => a.playing), false, 0, {effects: false});
 			Animator.displayMeshDeformation();
 
 			elements.forEach(obj => {
@@ -295,7 +300,7 @@ export const Animator = {
 		}
 		Timeline.time = last_time;
 		Animator.showDefaultPose(true);
-		Animator.stackAnimations(Animation.all.filter(a => a.playing), false);
+		Animator.stackAnimations(Animation.all.filter(a => a.playing), false, 0, {effects: false});
 
 		scene.add(Animator.onion_skin_object);
 
@@ -310,7 +315,7 @@ export const Animator = {
 			}
 		}
 	},
-	stackAnimations(animations, in_loop, controller_blend_values = 0) {
+	stackAnimations(animations, in_loop, controller_blend_values = {}, options = {}) {
 		if (animations.length > 1 && Animation.selected && animations.includes(Animation.selected)) {
 			// Ensure selected animation is applied last so that transform gizmo gets correct pre rotation
 			animations = animations.slice();
@@ -320,12 +325,15 @@ export const Animator = {
 		Group.all.concat(Outliner.elements).forEach(node => {
 			if (!node.constructor.animator) return;
 			Animator.resetLastValues();
+			Blockbench.dispatchEvent('pre_stack_node_animations', {node, animations, in_loop, controller_blend_values});
 			animations.forEach((animation, anim_i) => {
 				if (animation.loop == 'once' && Timeline.time > animation.length && animation.length) {
 					return;
 				}
 				let ba = animation.getBoneAnimator(node);
-				let multiplier = animation.blend_weight ? Math.clamp(Animator.MolangParser.parse(animation.blend_weight), 0, Infinity) : 1;
+				let multiplier = (animation.blend_weight && settings.preview_blend_weight.value)
+					? Math.clamp(Animator.MolangParser.parse(animation.blend_weight), 0, Infinity)
+					: 1;
 				if (typeof controller_blend_values[animation.uuid] == 'number') multiplier *= controller_blend_values[animation.uuid];
 				if (anim_i == animations.length - 1) {
 					let mesh = node.mesh;
@@ -336,21 +344,34 @@ export const Animator = {
 			})
 		})
 
-		scene.updateMatrixWorld();
+		NullObjectAnimator.sortByIKDependencies(NullObject.all.filter(node => node.ik_target)).forEach(node => {
+			animations.forEach((animation, anim_i) => {
+				if (animation.loop == 'once' && Timeline.time > animation.length && animation.length) {
+					return;
+				}
+				let ba = animation.getBoneAnimator(node);
+				ba?.displayIK();
+			})
+		})
+
+		Canvas.scene.updateMatrixWorld();
 
 		Animator.resetLastValues();
 
 		// Effects
-		Animator.resetParticles(true);
-		animations.forEach(animation => {
-			if (animation.animators.effects) {
-				animation.animators.effects.displayFrame(in_loop);
-			}
-		})
+		if (options.effects != false) {
+			Animator.resetParticles(true);
+			animations.forEach(animation => {
+				if (animation.animators.effects) {
+					animation.animators.effects.displayFrame(in_loop);
+				}
+			})
+		}
 	},
 	preview(in_loop) {
 		// Reset
 		Animator.showDefaultPose(true);
+		if (!Project) return;
 
 		// Controller
 		if (AnimationController.selected?.selected_state) {
@@ -429,7 +450,7 @@ export const Animator = {
 			})
 			TextureAnimator.update(Texture.all.filter(tex => tex.frameCount > 1));
 		}
-		if (Project) Project.model_3d.scale.set(1, 1, 1);
+		Project.model_3d.scale.set(1, 1, 1);
 		if (Interface.Panels.variable_placeholders.inside_vue.text.match(/^\s*preview\.scale\s*=/mi)) {
 			let scale = Animator.MolangParser.variableHandler('preview.scale');
 			Project.model_3d.scale.x = Project.model_3d.scale.y = Project.model_3d.scale.z = scale;
@@ -478,9 +499,10 @@ export const Animator = {
 						if (timeout) clearTimeout(timeout)
 						timeout = setTimeout(() => {
 							Blockbench.read(path, {errorbox: false}, (files) => {
+								if (!files[0].content) return;
 								Animator.loadParticleEmitter(path, files[0].content);
 							})
-						}, 60)
+						}, 150)
 					}
 				})
 			}
@@ -564,7 +586,7 @@ WinterskyScene.global_options.parent_mode = 'entity';
 
 Prism.languages.molang['function-name'] = /\b(?!\d)(math\.\w+|button)(?=[\t ]*\()/i;
 
-Blockbench.on('reset_project', () => {
+Blockbench.on('close_project', () => {
 	for (let path in Animator.particle_effects) {
 		let effect = Animator.particle_effects[path];
 		if (isApp && effect.watcher) {
@@ -996,10 +1018,102 @@ BARS.defineActions(function() {
 			}
 		}
 	})
+
+	new Action('create_variable_placeholder', {
+		icon: 'variable_add',
+		category: 'animation',
+		condition: {modes: ['animate']},
+		click() {
+			function getExpression(result) {
+				let variable = result.variable || 'variable.example';
+				if (result.type == 'value') {
+					return `${variable} = ${result.value}`;
+				} else if (result.type == 'slider') {
+					let args = [`'${result.name}'`];
+					if (result.step || result.range) args.push(result.step ?? 1);
+					if (result.range) args.push(...result.range);
+					return `${variable} = slider(${args.join(', ')})`;
+				} else if (result.type == 'toggle') {
+					return `${variable} = toggle('${result.name}')`;
+				} else if (result.type == 'impulse') {
+					let args = [`'${result.name}'`];
+					if (result.duration) args.push(result.duration);
+					return `${variable} = impulse(${args.join(', ')})`;
+				}
+				return '';
+			}
+			new Dialog({
+				id: 'create_variable_placeholder',
+				title: 'action.create_variable_placeholder',
+				form: {
+					variable: {label: 'dialog.create_variable_placeholder.variable', placeholder: 'variable.example'},
+					type: {type: 'inline_select', label: 'dialog.create_variable_placeholder.type', options: {
+						value: 'dialog.create_variable_placeholder.type.value',
+						slider: 'dialog.create_variable_placeholder.type.slider',
+						toggle: 'dialog.create_variable_placeholder.type.toggle',
+						impulse: 'dialog.create_variable_placeholder.type.impulse',
+					}},
+					name: {label: 'generic.name', placeholder: 'variable.example', condition: r => r.type != 'value'},
+					value: {type: 'number', label: 'dialog.create_variable_placeholder.value', value: 1},
+					duration: {type: 'number', label: 'dialog.create_variable_placeholder.duration', value: 0.1, condition: r => r.type == 'impulse'},
+					step: {type: 'number', label: 'dialog.create_variable_placeholder.step', value: 1, condition: r => r.type == 'slider', toggle_enabled: true, toggle_default: false},
+					range: {type: 'vector', dimensions: 2, label: 'dialog.create_variable_placeholder.range', value: [0, 1], toggle_enabled: true, toggle_default: false, condition: r => r.type == 'slider'},
+					gen: '_',
+					output: {type: 'text', label: 'dialog.create_variable_placeholder.output', value: ''},
+				},
+				onFormChange(result) {
+					this.form.setValues({output: getExpression(result)}, false);
+				},
+				onConfirm(result) {
+					let expression = getExpression(result);
+					if (!result) return;
+					let panel_vue = Panels.variable_placeholders.inside_vue;
+					panel_vue.text = panel_vue.text.replace(/[\n\s]+$/, '');
+					if (panel_vue.text) panel_vue.text += '\n';
+					panel_vue.text += expression;
+					if (result.type != 'value') {
+						panel_vue.updateButtons();
+						let button = panel_vue.buttons.find(b => b.id == result.name);
+						if (button) {
+							button.value = result.value;
+						}
+					}
+					delete Animator.MolangParser.variables[result.variable];
+					setTimeout( () => Animator.preview(), 50 );
+				}
+			}).show();
+		}
+	})
+	new Action('view_built_in_variables', {
+		icon: 'two_pager',
+		category: 'animation',
+		condition: {modes: ['animate']},
+		click() {
+			let form = {};
+			for (let key in Animator.MolangParser.global_variables) {
+				let value = Animator.MolangParser.global_variables[key];
+				if (key == 'true' || key == 'false') continue;
+				let text = value;
+				if (typeof value == 'function' && Format.molang) {
+					let docs_link = 'https://learn.microsoft.com/en-us/minecraft/creator/reference/content/molangreference/examples/molangconcepts/queryfunctions?view=minecraft-bedrock-stable';
+					text = `[${tl('dialog.view_built_in_variables.function')}](${docs_link})`;
+				}
+				if (typeof value == 'number') text = Math.roundTo(value, 5).toString();
+				if (typeof text != 'string') continue;
+				form[key] = {label: key + ':', type: 'info', text};
+			}
+			new Dialog({
+				id: 'view_built_in_variables',
+				title: 'action.view_built_in_variables',
+				form,
+				singleButton: true,
+			}).show();
+		}
+	})
 })
 
 
-Interface.definePanels(function() {
+definePanels(function() {
 
 	new Panel('variable_placeholders', {
 		icon: 'fas.fa-stream',
@@ -1013,6 +1127,14 @@ Interface.definePanels(function() {
 			height: 400,
 			sidebar_index: 10,
 		},
+		toolbars: [
+			new Toolbar('variable_placeholders', {
+				children: [
+					'create_variable_placeholder',
+					'view_built_in_variables',
+				]
+			})
+		],
 		component: {
 			name: 'panel-placeholders',
 			// components: {VuePrismEditor},
@@ -1172,13 +1294,11 @@ Interface.definePanels(function() {
 					<ul id="placeholder_buttons">
 						<li v-for="button in buttons" :key="button.id" :class="{placeholder_slider: button.type == 'slider'}" @click="button.type == 'impulse' && changeButtonValue(button, $event)" :buttontype="button.type">
 							<i v-if="button.type == 'impulse'" class="material-icons">play_arrow</i>
-							<input v-if="button.type == 'toggle'" type="checkbox" :value="button.value == 1" @change="changeButtonValue(button, $event)" :id="'placeholder_button_'+button.id">
+							<input v-if="button.type == 'toggle'" type="checkbox" :checked="button.value == 1" @change="changeButtonValue(button, $event)" :id="'placeholder_button_'+button.id">
 							<numeric-input v-if="button.type == 'slider'" :step="button.step" :min="button.min" :max="button.max" v-model="button.value" @input="changeButtonValue(button, $event)" />
 							<label :for="'placeholder_button_'+button.id" @mousedown="slideButton(button, $event)" @touchstart="slideButton(button, $event)">{{ button.id }}</label>
 						</li>
 					</ul>
-
-					<p>${tl('panel.variable_placeholders.info')}</p>
 
 					<vue-prism-editor
 						id="var_placeholder_area"
