@@ -584,7 +584,7 @@ WinterskyScene.global_options.scale = 16;
 WinterskyScene.global_options.loop_mode = 'auto';
 WinterskyScene.global_options.parent_mode = 'entity';
 
-Prism.languages.molang['function-name'] = /\b(?!\d)(math\.\w+|button)(?=[\t ]*\()/i;
+// Prism.languages.molang['function-name'] = /\b(?!\d)(math\.\w+|button)(?=[\t ]*\()/i;
 
 Blockbench.on('close_project', () => {
 	for (let path in Animator.particle_effects) {

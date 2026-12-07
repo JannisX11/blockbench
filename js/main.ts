@@ -1,8 +1,6 @@
 
 import "./lib/libs"
 import "./lib/jquery-ui.min"
-// import "./lib/VuePrismEditor.min"
-import "./lib/molang-prism-syntax"
 import "./lib/lzutf8"
 import "./lib/spectrum.js"
 import "./lib/GLTFExporter"
