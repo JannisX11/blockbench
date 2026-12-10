@@ -1153,7 +1153,7 @@ BARS.defineActions(function() {
 					if (formData.mode == 'new' || formData.mode == 'in_selection') {
 						Outliner.selected.empty();
 					}
-					let selected_groups = Group.multi_selected;
+					let selected_groups = Group.multi_selected.slice();
 					if (selected_groups.length) {
 						selected_groups.forEach(group => group.unselect());
 					}
@@ -1163,7 +1163,6 @@ BARS.defineActions(function() {
 					let array = Outliner.elements.slice();
 					if (formData.group && selected_groups.length) {
 						array = [];
-						group.multiSelect();
 						for (let group of selected_groups) {
 							group.forEachChild(child => array.safePush(child), OutlinerElement, false);
 						}
@@ -1197,7 +1196,7 @@ BARS.defineActions(function() {
 					})
 					updateSelection()
 					if (options && options.returnResult) {
-						options.returnResult({elements: Outliner.selected, groups: selected_groups});
+						options.returnResult({elements: Outliner.selected, groups: Group.multi_selected});
 
 					} else if (Outliner.selected.length) {
 						Outliner.selected[0].showInOutliner()
