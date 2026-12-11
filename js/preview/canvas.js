@@ -85,8 +85,8 @@ export const Canvas = {
 	monochromaticSolidMaterial: (function() {
 		return new THREE.ShaderMaterial({
 			uniforms: {
-				SHADE: {type: 'bool', value: settings.shading.value},
-				BRIGHTNESS: {type: 'bool', value: settings.brightness.value / 50},
+				SHADE: {value: settings.shading.value},
+				BRIGHTNESS: {value: settings.brightness.value / 50},
 				base: {value: gizmo_colors.solid}
 			},
 			vertexShader: prepareShader(SolidMaterialVertShader),
@@ -97,7 +97,7 @@ export const Canvas = {
 	normalHelperMaterial: (function() {
 		return new THREE.ShaderMaterial({
 			uniforms: {
-				SHADE: {type: 'bool', value: settings.shading.value}
+				SHADE: {value: settings.shading.value}
 			},
 			vertexShader: prepareShader(DirectionHelperVertShader),
 			fragmentShader: prepareShader(DirectionHelperFragShader),
@@ -125,9 +125,9 @@ export const Canvas = {
 
 		return new THREE.ShaderMaterial({
 			uniforms: {
-				map: {type: 't', value: tex},
-				SHADE: {type: 'bool', value: settings.shading.value},
-				DENSITY: {type: 'float', value: 4}
+				map: {value: tex},
+				SHADE: {value: settings.shading.value},
+				DENSITY: {value: 4}
 			},
 			vertexShader: prepareShader(UVHelperVertShader),
 			fragmentShader: prepareShader(UVHelperFragShader),
@@ -159,8 +159,8 @@ export const Canvas = {
 
 			// Define uniforms that all marker colored shaders share
 			let commonUniforms = {
-				SHADE: {type: 'bool', value: settings.shading.value},
-				BRIGHTNESS: {type: 'bool', value: settings.brightness.value / 50},
+				SHADE: {value: settings.shading.value},
+				BRIGHTNESS: {value: settings.brightness.value / 50},
 				base: {value: new THREE.Color().set(color.pastel)}
 			}
 
@@ -812,10 +812,10 @@ export const Canvas = {
 		if (Canvas.layered_material && !layers) return Canvas.layered_material;
 		// https://codepen.io/Fyrestar/pen/YmpXYr
 		var uniforms = {
-			SHADE: {type: 'bool', value: settings.shading.value},
-			t0: {type: 't', value: null},
-			t1: {type: 't', value: null},
-			t2: {type: 't', value: null}
+			SHADE: {value: settings.shading.value},
+			t0: {value: null},
+			t1: {value: null},
+			t2: {value: null}
 		};
 		let i = 0;
 		if (layers instanceof Array == false) layers = Texture.all;

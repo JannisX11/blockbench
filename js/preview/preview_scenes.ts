@@ -327,7 +327,7 @@ export class PreviewModel implements Deletable {
 		}
 		this.color = data.color || '#ffffff';
 		this.shading = data.shading !== false;
-		this.render_side = data.render_side == undefined ? THREE.DoubleSide : data.render_side;
+		this.render_side = data.render_side == undefined ? THREE.DoubleSide : data.render_side as THREE.Side;
 		this.texture_size = data.texture_size || [16, 16];
 
 		this.buildModel();
@@ -368,7 +368,7 @@ export class PreviewModel implements Deletable {
 		if (custom_data?.rotation instanceof Array) {
 			this.model_3d.rotation.fromArray(custom_data.rotation.map((v: number) => Math.degToRad(v)));
 		} else if (this.build_data.rotation) {
-			this.model_3d.rotation.fromArray(this.build_data.rotation.map(v => Math.degToRad(v)));
+			this.model_3d.rotation.fromArray(this.build_data.rotation.map(v => Math.degToRad(v)) as ArrayVector3);
 		} else {
 			this.model_3d.rotation.set(0, 0, 0);
 		}
@@ -404,11 +404,11 @@ export class PreviewModel implements Deletable {
 		}
 		this.material = new THREE.ShaderMaterial({
 			uniforms: {
-				map: {type: 't', value: tex},
-				SHADE: {type: 'bool', value: this.shading},
-				LIGHTCOLOR: {type: 'vec3', value: new THREE.Color().copy(Canvas.global_light_color).multiplyScalar(settings.brightness.value as number / 50)},
-				LIGHTSIDE: {type: 'int', value: Canvas.global_light_side},
-				EMISSIVE: {type: 'bool', value: false}
+				map: {value: tex},
+				SHADE: {value: this.shading},
+				LIGHTCOLOR: {value: new THREE.Color().copy(Canvas.global_light_color).multiplyScalar(settings.brightness.value as number / 50)},
+				LIGHTSIDE: {value: Canvas.global_light_side},
+				EMISSIVE: {value: false}
 			},
 			vertexShader: prepareShader(VertShader),
 			fragmentShader: prepareShader(FragShader),
@@ -419,7 +419,7 @@ export class PreviewModel implements Deletable {
 		}
 
 		if (this.build_data.position) this.model_3d.position.fromArray(this.build_data.position);
-		if (this.build_data.rotation) this.model_3d.rotation.fromArray(this.build_data.rotation.map(r => Math.degToRad(r)));
+		if (this.build_data.rotation) this.model_3d.rotation.fromArray(this.build_data.rotation.map(r => Math.degToRad(r)) as ArrayVector3);
 		if (this.build_data.scale) this.model_3d.scale.fromArray(this.build_data.scale);
 
 		this.build_data.cubes.forEach(cube => {

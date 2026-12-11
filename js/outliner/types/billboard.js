@@ -380,7 +380,7 @@ new NodePreviewController(Billboard, {
 		let mesh = new THREE.Mesh(geometry, Canvas.emptyMaterials[0]);
 		Project.nodes_3d[element.uuid] = mesh;
 		mesh.name = element.uuid;
-		mesh.type = 'billboard';
+		mesh.userData.type = 'billboard';
 		mesh.isElement = true;
 		mesh.visible = element.visibility;
 		mesh.rotation.order = Format.euler_order

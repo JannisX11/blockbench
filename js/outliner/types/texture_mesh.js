@@ -161,7 +161,7 @@ new NodePreviewController(TextureMesh, {
 		var mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), Canvas.emptyMaterials[0]);
 		Project.nodes_3d[element.uuid] = mesh;
 		mesh.name = element.uuid;
-		mesh.type = element.type;
+		mesh.userData.type = element.type;
 		mesh.isElement = true;
 		mesh.rotation.order = Format.euler_order;
 

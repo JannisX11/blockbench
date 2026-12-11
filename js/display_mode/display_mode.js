@@ -536,11 +536,11 @@ export class refModel {
 			img.crossOrigin = '';
 			var mat = new THREE.ShaderMaterial({
 				uniforms: {
-					map: {type: 't', value: tex},
-					SHADE: {type: 'bool', value: settings.shading.value},
-					LIGHTCOLOR: {type: 'vec3', value: new THREE.Color().copy(Canvas.global_light_color).multiplyScalar(settings.brightness.value / 50)},
-					LIGHTSIDE: {type: 'int', value: Canvas.global_light_side},
-					EMISSIVE: {type: 'bool', value: false}
+					map: {value: tex},
+					SHADE: {value: settings.shading.value},
+					LIGHTCOLOR: {value: new THREE.Color().copy(Canvas.global_light_color).multiplyScalar(settings.brightness.value / 50)},
+					LIGHTSIDE: {value: Canvas.global_light_side},
+					EMISSIVE: {value: false}
 				},
 				vertexShader: prepareShader(VertShader),
 				fragmentShader: prepareShader(FragShader),

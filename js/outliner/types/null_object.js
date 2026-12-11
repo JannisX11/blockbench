@@ -223,7 +223,7 @@ new NodePreviewController(NullObject, {
 		var mesh = new THREE.Sprite(material);
 		Project.nodes_3d[element.uuid] = mesh;
 		mesh.name = element.uuid;
-		mesh.type = element.type;
+		mesh.userData.type = element.type;
 		mesh.isElement = true;
 		mesh.visible = element.visibility;
 		mesh.rotation.order = Format.euler_order;

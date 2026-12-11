@@ -446,7 +446,7 @@ new NodePreviewController(ArmatureBone, {
 		mesh.visible = element.visibility;
 		mesh.no_export = true;
 		mesh.name = element.uuid;
-		mesh.type = element.type;
+		mesh.userData.type = element.type;
 		mesh.isElement = true;
 		object_3d.add(mesh);
 
