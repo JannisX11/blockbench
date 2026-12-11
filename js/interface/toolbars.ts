@@ -6,7 +6,9 @@
  * @module
  */
 
-import { MenuOpenPositionAnchor } from './menu'
+
+let toolbar_menu_anchor: HTMLElement = null;
+
 
 /**
  * Registry of all toolbars
@@ -123,7 +125,13 @@ export class Toolbar {
 		this.previously_enabled = true;
 
 		let toolbar_menu = Interface.createElement('div', {class: 'tool toolbar_menu'}, Interface.createElement('i', {class: 'material-icons'}, this.vertical ? 'more_horiz' : 'more_vert'))
+		let menu_was_open = false;
+		toolbar_menu.addEventListener('mousedown', () => {
+			menu_was_open = toolbar_menu_anchor == toolbar_menu && open_menu == this.menu;
+		})
 		toolbar_menu.addEventListener('click', event => {
+			if (menu_was_open) return;
+			toolbar_menu_anchor = toolbar_menu;
 			this.contextmenu(event);
 		})
 		this.node = Interface.createElement('div', {class: 'toolbar', toolbar_id: this.id}, [
@@ -240,15 +248,7 @@ export class Toolbar {
 		return this;
 	}
 	contextmenu(event: MouseEvent) {
-		let offset = $(this.node).find('.toolbar_menu').offset();
-		let position: MenuOpenPositionAnchor = event;
-		if (offset) {
-			position = {
-				clientX: offset.left+7,
-				clientY: offset.top+28,
-			}
-		}
-		this.menu.open(position, this);
+		this.menu.open(this.node.querySelector<HTMLElement>('.toolbar_menu') ?? event, this);
 	}
 	editMenu(): this {
 		BARS.editing_bar = this;
@@ -350,9 +350,9 @@ export class Toolbar {
 		let has_content = false;
 		this.children.forEach(function(item, i) {
 			if (typeof item === 'string') {
-				var last = content.find('> :last-child')
+				let last = content[0].lastElementChild;
 				let type = item[0] == '_' ? 'border' : (item[0] == '+' ? 'spacer' : 'linebreak');
-				if ((last.length === 0 || last.hasClass('toolbar_separator') || i == scope.children.length-1) && type !== 'spacer') {
+				if ((!last || last.classList.contains('toolbar_separator') || i == scope.children.length-1) && type !== 'spacer') {
 					return this;
 				}
 				let sep = separators[type].shift();
@@ -374,8 +374,8 @@ export class Toolbar {
 				}
 			}
 		})
-		var last = content.find('> :last-child')
-		if (last.length && last.hasClass('toolbar_separator') && !last.hasClass('spacer')) {
+		let last = content[0].lastElementChild;
+		if (last && last.classList.contains('toolbar_separator') && !last.classList.contains('spacer')) {
 			last.remove()
 		}
 		if (this.label_node) {
@@ -830,7 +830,7 @@ export const BARS = {
 		})
 	},
 	updateConditions() {
-		var open_input = document.querySelector('input[type="text"]:focus, input[type="number"]:focus, div[contenteditable="true"]:focus');
+		var open_input = document.querySelector('input[type="text"]:focus, input[type="number"]:focus, div[contenteditable="plaintext-only"]:focus');
 		for (var key in Toolbars) {
 			if (Toolbars.hasOwnProperty(key) &&
 				(!open_input || $(Toolbars[key].node).has(open_input).length === 0)

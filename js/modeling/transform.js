@@ -301,31 +301,43 @@ export function mirrorSelectedInPlace(axis) {
 }
 
 //Center
-export function centerElements(axis, update) {
-	if (!Outliner.selected.length) return;
+export function centerElements(axis, update = true) {
 	let center = getSelectionCenter()[axis];
-	var difference = (Format.centered_grid ? 0 : 8) - center
+	var difference = (Format.centered_grid ? 0 : 8) - center;
 
-	Outliner.selected.forEach(function(obj) {
-		if (obj.getTypeBehavior('movable')) obj.origin[axis] += difference;
-		if (obj.from) obj.from[axis] = obj.from[axis] + difference;
-		if (obj.to) obj.to[axis] = obj.to[axis] + difference;
-		if (obj instanceof Cube && Format.cube_size_limiter && !settings.deactivate_size_limit.value) {
-			Format.cube_size_limiter.move(obj);
-		}
-	})
-	Group.all.forEach(group => {
-		if (!group.selected) return;
-		if (!Format.bone_rig && Outliner.selected.length) return;
-		group.origin[axis] += difference;
-	})
-	Canvas.updateView({
-		elements: Outliner.selected,
-		groups: Group.all.filter(g => g.selected),
-		element_aspects: {transform: true},
-		group_aspects: {transform: true},
-		selection: true
-	})
+	if (Outliner.selected.length == 0 && Group.selected.length && Format.bone_rig) {
+		Group.all.forEach(group => {
+			if (!group.selected) return;
+			group.origin[axis] += difference;
+		})
+
+	} else if (Outliner.selected.length > 0) {
+		Outliner.selected.forEach(function(obj) {
+			if (obj.getTypeBehavior('movable')) obj.origin[axis] += difference;
+			if (obj.from) obj.from[axis] = obj.from[axis] + difference;
+			if (obj.to) obj.to[axis] = obj.to[axis] + difference;
+			if (obj instanceof Cube && Format.cube_size_limiter && !settings.deactivate_size_limit.value) {
+				Format.cube_size_limiter.move(obj);
+			}
+		})
+		Group.all.forEach(group => {
+			if (!group.selected) return;
+			if (!Format.bone_rig && Outliner.selected.length) return;
+			group.origin[axis] += difference;
+		})
+	} else {
+		return;
+	}
+
+	if (update) {
+		Canvas.updateView({
+			elements: Outliner.selected,
+			groups: Group.all.filter(g => g.selected),
+			element_aspects: {transform: true},
+			group_aspects: {transform: true},
+			selection: true
+		})
+	}
 }
 
 //Move
@@ -704,16 +716,30 @@ export function rotateOnAxis(modify, axis, slider) {
 			let verts;
 			if (mesh_cond) verts = Project.mesh_selection[obj.uuid].vertices
 			if (spline_cond) verts = Project.spline_selection[obj.uuid].vertices
-			verts.forEach(key => {
-				vector.fromArray(obj.vertices[key]);
+			verts.forEach(vkey => {
+				vector.fromArray(obj.vertices[vkey]);
 				vector.sub(local_pivot);
 				vector.applyQuaternion(q);
 				vector.add(local_pivot);
-				obj.vertices[key].V3_set(vector.x, vector.y, vector.z);
+				obj.vertices[vkey].V3_set(vector.x, vector.y, vector.z);
 				if (obj instanceof SplineMesh) {
-					obj.applyHandleModeOnVertex(key);
+					obj.applyHandleModeOnVertex(vkey);
 				}
 			})
+			if (obj instanceof Mesh) {
+				ProportionalEdit.editVertices(obj, (vkey, blend) => {
+					let initial = obj.vertices[vkey].slice();
+					vector.fromArray(initial);
+					vector.sub(local_pivot);
+					vector.applyQuaternion(q);
+					vector.add(local_pivot);
+					obj.vertices[vkey].V3_set(
+						Math.lerp(initial[0], vector.x, blend),
+						Math.lerp(initial[1], vector.y, blend),
+						Math.lerp(initial[2], vector.z, blend)
+					);
+				})
+			}
 
 		} else if (slider || (space == 2 && Format.rotation_limit)) {
 			var obj_val = modify(obj.rotation[axis]);
@@ -1856,7 +1882,7 @@ BARS.defineActions(function() {
 	new Toggle('toggle_shade', {
 		icon: 'wb_sunny',
 		category: 'transform',
-		condition: () => Format.java_cube_shading_properties && Modes.edit,
+		condition: () => Format.java_cube_shading_properties && !Format.java_cube_shade_direction_override && Modes.edit,
 		onChange() {toggleElementProperty('shade')}
 	})
 	new Toggle('toggle_mirror_uv', {
@@ -1986,7 +2012,7 @@ BARS.defineActions(function() {
 			}
 			for (let element of Outliner.selected) {
 				if (!element.getWorldCenter || !element.transferOrigin) continue;
-				let center = element.getWorldCenter().toArray();
+				let center = element.getWorldCenter().sub(Canvas.scene.position).toArray();
 				let original_center = center.slice();
 				
 				if (Format.bone_rig && element.parent instanceof Group) {

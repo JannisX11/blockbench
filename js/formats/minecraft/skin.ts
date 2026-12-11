@@ -5,7 +5,7 @@ import { getAllGroups } from "../../outliner/types/group"
 import { DefaultCameraPresets } from "../../preview/preview"
 import { MinecraftEULA } from "../../preview/preview_scenes"
 import { TextureGenerator } from "../../texturing/texture_generator"
-import { Panel, Panels } from "../../interface/panels";
+import { definePanels, Panel, Panels } from "../../interface/panels";
 import { Blockbench } from "../../api";
 import { FormResultValue } from "../../interface/form";
 
@@ -269,19 +269,23 @@ export const codec = new Codec('skin_model', {
 	},
 })
 codec.export = null;
-codec.rebuild = function(model_id: string, pose?: string) {
+codec.rebuild = function(model_id: string, pose?: string, pose_data?: SkinPoseData) {
 	let [preset_id, variant] = model_id.split('.');
 	let preset = skin_presets[preset_id];
 	let model_raw = preset.model || (variant == 'java' ? preset.model_java : preset.model_bedrock) || preset.variants[variant].model;
 	let model = JSON.parse(model_raw);
 	// @ts-ignore
 	codec.parse(model, undefined, true, pose && pose !== 'none');
-	if (pose && pose !== 'none' && pose !== 'natural') {
+	if (pose_data) {
+		loadPose(pose_data);
+		Panels.skin_pose.inside_vue.pose = Project.skin_pose = pose ?? '';
+	} else if (pose && pose !== 'none' && pose !== 'natural') {
 		setTimeout(() => {
 			setDefaultPose(pose);
 		}, 1)
 	}
 }
+codec.getPoseData = getPoseData;
 
 
 export const format = new ModelFormat('skin', {
@@ -314,7 +318,6 @@ format.new = function() {
 	skin_dialog.show();
 	return true;
 }
-skin_presets;
 
 
 function setDefaultPose(pose_id: string) {
@@ -805,7 +808,7 @@ BARS.defineActions(function() {
 	})
 })
 
-Interface.definePanels(function() {
+definePanels(function() {
 	new Panel('skin_pose', {
 		icon: 'icon-player',
 		condition: {modes: ['pose']},
@@ -5357,6 +5360,197 @@ skin_presets.frog = {
 		]
 	}`
 };
+skin_presets.frostbite = {
+	display_name: 'Frostbite',
+	model: `{
+		"name": "frostbite",
+		"texturewidth": 64,
+		"textureheight": 64,
+		"external_textures": ["entity/frostbite/frostbite.png"],
+		"eyes": [
+			[9, 12],
+			[13, 12]
+		],
+		"bones": [
+			{
+				"name": "body",
+				"pivot": [0, 24, 0],
+				"cubes": [
+					{"origin": [-4, 12, -2], "size": [8, 12, 4], "uv": [16, 16]}
+				]
+			},
+			{
+				"name": "jacket",
+				"parent": "body",
+				"pivot": [0, 24, 0],
+				"cubes": [
+					{"origin": [-4, 12, -2], "size": [8, 12, 4], "inflate": 0.25, "uv": [16, 32]}
+				]
+			},
+			{
+				"name": "head",
+				"parent": "body",
+				"pivot": [0, 24, 0],
+				"cubes": [
+					{"origin": [-4, 24, -4], "size": [8, 8, 8], "uv": [0, 0]}
+				]
+			},
+			{
+				"name": "hat",
+				"parent": "head",
+				"pivot": [0, 24, 0],
+				"cubes": [
+					{"origin": [-4, 24, -4], "size": [8, 8, 8], "inflate": 1, "uv": [32, 0]}
+				]
+			},
+			{
+				"name": "rightArm",
+				"parent": "body",
+				"pivot": [-5, 22, 0],
+				"cubes": [
+					{"origin": [-8, 12, -2], "size": [4, 12, 4], "uv": [40, 16]}
+				]
+			},
+			{
+				"name": "rightSleeve",
+				"parent": "rightArm",
+				"pivot": [-5, 22, 0],
+				"cubes": [
+					{"origin": [-8, 12, -2], "size": [4, 12, 4], "inflate": 0.25, "uv": [40, 32]}
+				]
+			},
+			{
+				"name": "rightItem",
+				"parent": "rightArm",
+				"pivot": [-6, 15, 1]
+			},
+			{
+				"name": "leftArm",
+				"parent": "body",
+				"pivot": [5, 22, 0],
+				"cubes": [
+					{"origin": [4, 12, -2], "size": [4, 12, 4], "uv": [32, 48]}
+				]
+			},
+			{
+				"name": "leftSleeve",
+				"parent": "leftArm",
+				"pivot": [5, 22, 0],
+				"cubes": [
+					{"origin": [4, 12, -2], "size": [4, 12, 4], "inflate": 0.25, "uv": [48, 48]}
+				]
+			},
+			{
+				"name": "leftItem",
+				"parent": "leftArm",
+				"pivot": [6, 15, 1]
+			},
+			{
+				"name": "rightLeg",
+				"parent": "body",
+				"pivot": [-1.9, 12, 0],
+				"cubes": [
+					{"origin": [-4.05, 0, -2], "size": [4, 12, 4], "uv": [0, 16]}
+				]
+			},
+			{
+				"name": "rightPants",
+				"parent": "rightLeg",
+				"pivot": [-1.9, 12, 0],
+				"cubes": [
+					{"origin": [-4.25, 0, -2], "size": [4, 12, 4], "inflate": 0.25, "uv": [0, 32]}
+				]
+			},
+			{
+				"name": "leftLeg",
+				"parent": "body",
+				"pivot": [1.9, 12, 0],
+				"cubes": [
+					{"origin": [0.05, 0, -2], "size": [4, 12, 4], "uv": [16, 48]}
+				]
+			},
+			{
+				"name": "leftPants",
+				"parent": "leftLeg",
+				"pivot": [1.9, 12, 0],
+				"cubes": [
+					{"origin": [0.25, 0, -2], "size": [4, 12, 4], "inflate": 0.25, "uv": [0, 48]}
+				]
+			},
+			{
+				"name": "waist",
+				"parent": "body",
+				"pivot": [0, 12, 0]
+			}
+		]
+	}`
+};
+skin_presets.frostbite_baby = {
+	display_name: 'Frostbite Baby',
+	pose: true,
+	model: `{
+		"name": "zombie_baby",
+		"texturewidth": 64,
+		"textureheight": 64,
+		"external_textures": ["entity/frostbite/frostbite_baby.png"],
+		"eyes": [
+			[9, 12, 2, 1],
+			[13, 12, 2, 1]
+		],
+		"bones": [
+			{
+				"name": "Body",
+				"pivot": [0, 6.5, 0],
+				"cubes": [
+					{"origin": [-2, 4, -1], "size": [4, 5, 2], "uv": [16, 16]}
+				]
+			},
+			{
+				"name": "Head",
+				"parent": "Body",
+				"pivot": [0, 8.75, 0],
+				"cubes": [
+					{"origin": [-3, 9, -3], "size": [6, 6, 6], "uv": [3, 3]},
+					{"origin": [-3, 8.9, -3], "size": [6, 6, 6], "inflate": 0.25, "uv": [35, 3], "layer": true, "visibility": false}
+				]
+			},
+			{
+				"name": "RightArm",
+				"parent": "Body",
+				"pivot": [-3, 8.5, 0],
+				"pose": [-80, -5, 0],
+				"cubes": [
+					{"origin": [-4, 4, -1], "size": [2, 5, 2], "uv": [36, 16]}
+				]
+			},
+			{
+				"name": "LeftArm",
+				"parent": "Body",
+				"pivot": [3, 8.5, 0],
+				"pose": [-75, 5, 0],
+				"cubes": [
+					{"origin": [2, 4, -1], "size": [2, 5, 2], "uv": [28, 16]}
+				]
+			},
+			{
+				"name": "RightLeg",
+				"parent": "Body",
+				"pivot": [-1, 4, 0],
+				"cubes": [
+					{"origin": [-2, 0, -1], "size": [2, 4, 2], "uv": [8, 16]}
+				]
+			},
+			{
+				"name": "LeftLeg",
+				"parent": "Body",
+				"pivot": [1, 4, 0],
+				"cubes": [
+					{"origin": [0, 0, -1], "size": [2, 4, 2], "uv": [0, 16]}
+				]
+			}
+		]
+	}`
+};
 skin_presets.ghast = {
 	display_name: 'Ghast',
 	model: `{
@@ -5754,10 +5948,106 @@ skin_presets.happy_ghast = {
 	display_name: 'Happy Ghast',
 	model: `{
 		"name": "happy_ghast",
-		"external_textures": ["entity/happy_ghast/adult.png"],
+		"external_textures": ["entity/happy_ghast/happy_ghast.png"],
 		"texturewidth": 64,
 		"textureheight": 64,
 		"default_resolution": 32,
+		"eyes": [
+			[18, 24, 3, 1],
+			[27, 24, 3, 1]
+		],
+		"bones": [
+			{
+				"name": "body",
+				"pivot": [0, 0, 0],
+				"cubes": [
+					{"origin": [-8, 0, -8], "size": [16, 16, 16], "uv": [0, 0]},
+					{"origin": [-8, 0, -8], "size": [16, 16, 16], "inflate": -0.5, "uv": [0, 32]}
+				]
+			},
+			{
+				"name": "tentacles_0",
+				"parent": "body",
+				"pivot": [-3.8, 1, -5],
+				"cubes": [
+					{"origin": [-4.8, -4, -6], "size": [2, 5, 2], "uv": [0, 0]}
+				]
+			},
+			{
+				"name": "tentacles_1",
+				"parent": "body",
+				"pivot": [1.3, 1, -5],
+				"cubes": [
+					{"origin": [0.3, -6, -6], "size": [2, 7, 2], "uv": [0, 0]}
+				]
+			},
+			{
+				"name": "tentacles_2",
+				"parent": "body",
+				"pivot": [6.3, 1, -5],
+				"cubes": [
+					{"origin": [5.3, -3, -6], "size": [2, 4, 2], "uv": [0, 0]}
+				]
+			},
+			{
+				"name": "tentacles_3",
+				"parent": "body",
+				"pivot": [-6.3, 1, 0],
+				"cubes": [
+					{"origin": [-7.3, -4, -1], "size": [2, 5, 2], "uv": [0, 0]}
+				]
+			},
+			{
+				"name": "tentacles_4",
+				"parent": "body",
+				"pivot": [-1.3, 1, 0],
+				"cubes": [
+					{"origin": [-2.3, -4, -1], "size": [2, 5, 2], "uv": [0, 0]}
+				]
+			},
+			{
+				"name": "tentacles_5",
+				"parent": "body",
+				"pivot": [3.8, 1, 0],
+				"cubes": [
+					{"origin": [2.8, -6, -1], "size": [2, 7, 2], "uv": [0, 0]}
+				]
+			},
+			{
+				"name": "tentacles_6",
+				"parent": "body",
+				"pivot": [-3.8, 1, 5],
+				"cubes": [
+					{"origin": [-4.8, -7, 4], "size": [2, 8, 2], "uv": [0, 0]}
+				]
+			},
+			{
+				"name": "tentacles_7",
+				"parent": "body",
+				"pivot": [1.3, 1, 5],
+				"cubes": [
+					{"origin": [0.3, -7, 4], "size": [2, 8, 2], "uv": [0, 0]}
+				]
+			},
+			{
+				"name": "tentacles_8",
+				"parent": "body",
+				"pivot": [6.3, 1, 5],
+				"cubes": [
+					{"origin": [5.3, -4, 4], "size": [2, 5, 2], "uv": [0, 0]}
+				]
+			}
+		]
+	}`
+};
+skin_presets.happy_ghastling = {
+	display_name: 'Ghastling',
+	model: `{
+		"name": "ghastling",
+		"external_textures": ["entity/happy_ghast/ghastling.png"],
+		"texturewidth": 64,
+		"textureheight": 64,
+		"default_resolution": 16,
 		"eyes": [
 			[18, 24, 3, 1],
 			[27, 24, 3, 1]
@@ -8939,6 +9229,128 @@ skin_presets.sniffer = {
 				"pivot": [7.5, 9, 15],
 				"cubes": [
 					{"origin": [4, 0, 11], "size": [7, 10, 8], "uv": [0, 123]}
+				]
+			}
+		]
+	}`
+}
+skin_presets.snifflet = {
+	display_name: 'Snifflet',
+	model: `{
+		"name": "snifflet",
+		"texturewidth": 128,
+		"textureheight": 128,
+		"external_textures": ["entity/sniffer/snifflet.png"],
+		"eyes": [
+			[73, 32, 2, 1],
+			[89, 32, 2, 1]
+		],
+		"bones": [
+			{
+				"name": "bb_main",
+				"pivot": [0, 0, 0]
+			},
+			{
+				"name": "bone",
+				"pivot": [0, 0, 0]
+			},
+			{
+				"name": "body",
+				"parent": "bone",
+				"pivot": [6, 3, -9.5],
+				"cubes": [
+					{"origin": [-7, 3, -10], "size": [14, 14, 20], "inflate": 0.25, "uv": [0, 35]},
+					{"origin": [-7, 2, -10], "size": [14, 15, 20], "uv": [0, 0]},
+					{"origin": [-7, 3, -10], "size": [14, 0, 20], "uv": [68, 0]}
+				]
+			},
+			{
+				"name": "head",
+				"parent": "body",
+				"pivot": [0, 7.75, -9.5],
+				"cubes": [
+					{"origin": [-5, 3, -17], "size": [10, 9, 9], "uv": [68, 20]},
+					{"origin": [-5, 4, -17], "size": [10, 0, 9], "uv": [88, 20]}
+				]
+			},
+			{
+				"name": "left_ear",
+				"parent": "head",
+				"pivot": [5, 12, -11],
+				"cubes": [
+					{"origin": [5, 1, -13], "size": [1, 11, 3], "uv": [104, 38]}
+				]
+			},
+			{
+				"name": "right_ear",
+				"parent": "head",
+				"pivot": [-5, 12, -11],
+				"cubes": [
+					{"origin": [-6, 1, -13], "size": [1, 11, 3], "uv": [96, 38]}
+				]
+			},
+			{
+				"name": "nose",
+				"parent": "head",
+				"pivot": [0, 9, -19],
+				"cubes": [
+					{"origin": [-5, 9, -21], "size": [10, 3, 4], "uv": [68, 47]}
+				]
+			},
+			{
+				"name": "lower_beak",
+				"parent": "head",
+				"pivot": [0, 6.5, -19],
+				"cubes": [
+					{"origin": [-5, 4, -21], "size": [10, 5, 4], "uv": [68, 38]}
+				]
+			},
+			{
+				"name": "right_front_leg",
+				"parent": "bone",
+				"pivot": [-4, 4, -7],
+				"cubes": [
+					{"origin": [-6, 0, -9], "size": [4, 5, 4], "uv": [0, 69]}
+				]
+			},
+			{
+				"name": "right_mid_leg",
+				"parent": "bone",
+				"pivot": [-4, 4, 0],
+				"cubes": [
+					{"origin": [-6, 0, -2], "size": [4, 5, 4], "uv": [0, 78]}
+				]
+			},
+			{
+				"name": "right_hind_leg",
+				"parent": "bone",
+				"pivot": [-4, 4, 7],
+				"cubes": [
+					{"origin": [-6, 0, 5], "size": [4, 5, 4], "uv": [0, 87]}
+				]
+			},
+			{
+				"name": "left_front_leg",
+				"parent": "bone",
+				"pivot": [4, 4, -7],
+				"cubes": [
+					{"origin": [2, 0, -9], "size": [4, 5, 4], "uv": [16, 69]}
+				]
+			},
+			{
+				"name": "left_mid_leg",
+				"parent": "bone",
+				"pivot": [4, 4, 0],
+				"cubes": [
+					{"origin": [2, 0, -2], "size": [4, 5, 4], "uv": [16, 78]}
+				]
+			},
+			{
+				"name": "left_back_leg",
+				"parent": "bone",
+				"pivot": [4, 4, 7],
+				"cubes": [
+					{"origin": [2, 0, 5], "size": [4, 5, 4], "uv": [16, 87]}
 				]
 			}
 		]

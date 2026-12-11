@@ -1,9 +1,11 @@
 import { Filesystem } from "../file_system";
 import { getFocusedTextInput } from "../interface/keyboard"
+import { definePanels } from "../interface/panels";
 import { Property } from "../util/property"
 
 export interface TextureLayerData {
 	name?: string
+	parent_uuid?: string
 	in_limbo?: boolean
 	offset?: ArrayVector2
 	scale?: ArrayVector2
@@ -14,6 +16,9 @@ export interface TextureLayerData {
 	blend_mode?: LayerBlendMode
 	image_data?: ImageData
 	data_url?: string
+
+	uuid?: string
+	type?: string
 }
 export type LayerBlendMode = 'default' | 'set_opacity' | 'color' | 'multiply' | 'add' | 'darken' | 'lighten' | 'screen' | 'overlay' | 'difference' | 'alpha_mask'
 
@@ -58,8 +63,8 @@ export abstract class TextureLayerItem {
 		return it(this);
 	}
 	extend(data: any) {}
-	getSaveCopy(arg: any): any {}
-	getUndoCopy(arg: any): any {}
+	getSaveCopy(arg?: any): any {}
+	getUndoCopy(arg?: any): any {}
 	/**
 	 * Selects the layer
 	 */
@@ -74,7 +79,22 @@ export abstract class TextureLayerItem {
 	}
 	clickSelect(event: MouseEvent) {
 		Undo.initSelection();
-		this.select(event.ctrlOrCmd || Pressing.overrides.ctrl);
+		if (event.shiftKey || Pressing.overrides.shift) {
+			let previous = TextureLayerItem.previous_selected;
+			let previous_index = this.texture.layers.indexOf(previous);
+			let current_index = this.texture.layers.indexOf(this);
+			if (previous_index != -1 && previous_index != current_index) {
+				for (let i = current_index; i != previous_index; i += Math.sign(previous_index-current_index)) {
+					this.texture.layers[i].select(true);
+				}
+			} else {
+				this.select(true);
+			}
+
+		} else {
+			this.select(event.ctrlOrCmd || Pressing.overrides.ctrl);
+		}
+		TextureLayerItem.previous_selected = this;
 		Undo.finishSelection('Select layer');
 	}
 	showContextMenu(event: MouseEvent): void {
@@ -184,6 +204,7 @@ export abstract class TextureLayerItem {
 	static registerType(id: string, constructor: any) {
 		TextureLayerItem.types[id] = constructor;
 	}
+	static previous_selected: TextureLayerItem | null = null;
 }
 
 /**
@@ -269,15 +290,15 @@ export class TextureLayer extends TextureLayerItem {
 	/**
 	 * Selects the layer
 	 */
-	select() {
-		super.select();
+	select(multi_select?: boolean) {
+		super.select(multi_select);
 		BarItems.layer_opacity.update();
 		BarItems.layer_blend_mode.set(this.blend_mode);
 		if (this.in_limbo && Toolbox.selected.id != 'selection_tool') {
 			BarItems.selection_tool.select();
 		}
 	}
-	getUndoCopy(image_data: boolean): any {
+	getUndoCopy(image_data: boolean): TextureLayerData {
 		let copy: any = {};
 		copy.texture = this.texture.uuid;
 		copy.uuid = this.uuid;
@@ -292,7 +313,7 @@ export class TextureLayer extends TextureLayerItem {
 		}
 		return copy;
 	}
-	getSaveCopy(): any {
+	getSaveCopy(): TextureLayerData {
 		let copy: any = {};
 		copy.type = this.type;
 		for (let key in TextureLayer.properties) {
@@ -393,15 +414,32 @@ export class TextureLayer extends TextureLayerItem {
 		if (undo) {
 			Undo.initEdit({textures: [this.texture], bitmap: true});
 		}
-		down_layer.expandTo(this.offset, this.offset.slice().V2_add(this.width, this.height));
-		down_layer.ctx.imageSmoothingEnabled = false;
-		down_layer.ctx.filter = `opacity(${this.opacity / 100})`;
-		down_layer.ctx.globalCompositeOperation = Painter.getBlendModeCompositeOperation(this.blend_mode);
+		if (this.blend_mode == 'alpha_mask') {
+			let opacity_factor = this.opacity / 100;
+			let mask = this.ctx.getImageData(0, 0, this.canvas.width, this.canvas.height);
+			let target = down_layer.ctx.getImageData(0, 0, down_layer.canvas.width, down_layer.canvas.height);
+			for (let y = 0; y < down_layer.canvas.height; y++) {
+				let mask_y = y + down_layer.offset[1] - this.offset[1];
+				if (mask_y < 0 || mask_y >= this.canvas.height) continue;
+				for (let x = 0; x < down_layer.canvas.width; x++) {
+					let mask_x = x + down_layer.offset[0] - this.offset[0];
+					if (mask_x < 0 || mask_x >= this.canvas.width) continue;
+					let value = mask.data[(mask_y * this.canvas.width + mask_x) * 4];
+					target.data[(y * down_layer.canvas.width + x) * 4 + 3] *= (value / 255) * opacity_factor;
+				}
+			}
+			down_layer.ctx.putImageData(target, 0, 0);
+		} else {
+			down_layer.expandTo(this.offset, this.offset.slice().V2_add(this.width, this.height));
+			down_layer.ctx.imageSmoothingEnabled = false;
+			down_layer.ctx.filter = `opacity(${this.opacity / 100})`;
+			down_layer.ctx.globalCompositeOperation = Painter.getBlendModeCompositeOperation(this.blend_mode);
 
-		down_layer.ctx.drawImage(this.canvas, this.offset[0] - down_layer.offset[0], this.offset[1] - down_layer.offset[1], this.scaled_width, this.scaled_height);
+			down_layer.ctx.drawImage(this.canvas, this.offset[0] - down_layer.offset[0], this.offset[1] - down_layer.offset[1], this.scaled_width, this.scaled_height);
 
-		down_layer.ctx.filter = '';
-		down_layer.ctx.globalCompositeOperation = 'source-over';
+			down_layer.ctx.filter = '';
+			down_layer.ctx.globalCompositeOperation = 'source-over';
+		}
 
 		let index = this.texture.layers.indexOf(this);
 		this.texture.layers.splice(index, 1);
@@ -418,7 +456,7 @@ export class TextureLayer extends TextureLayerItem {
 	 * Expand the layer to include the listed pixels
 	 * @param points
 	 */
-	expandTo(...points: ArrayVector2[]): void {
+	expandTo(...points: ArrayVector2[]): boolean {
 		let min = this.offset.slice();
 		let max = this.offset.slice().V2_add(this.width, this.height);
 		points.forEach(point => {
@@ -436,8 +474,14 @@ export class TextureLayer extends TextureLayerItem {
 			this.canvas.width = max[0] - min[0];
 			this.canvas.height = max[1] - min[1];
 			this.ctx.drawImage(copy_canvas, this.offset[0] - min[0], this.offset[1] - min[1]);
+			if (this.selected && Painter.current.clear_offset) {
+				Painter.current.clear_offset[0] += this.offset[0] - min[0];
+				Painter.current.clear_offset[1] += this.offset[1] - min[1];
+			}
 			this.offset.replace(min);
+			return true;
 		}
+		return false;
 	}
 	/**
 	 * Flip the texture along an axis
@@ -538,7 +582,7 @@ export class TextureLayer extends TextureLayerItem {
 					this.texture.updateChangesAfterEdit();
 					Blockbench.dispatchEvent('edit_layer_properties', {layer: this});
 					Undo.finishEdit('Edit layer properties');
-					(BarItems.layer_opacity as NumSlider).update();
+					BarItems.layer_opacity.update();
 				}
 			},
 			onCancel() {
@@ -668,6 +712,8 @@ export class TextureLayerGroup extends TextureLayerItem {
 	 */
 	select(multi_select?: boolean) {
 		super.select(multi_select);
+
+		UVEditor.vue.layer = this.texture.getActiveLayer();
 
 		let selectChildren = (group: TextureLayerGroup) => {
 			let children = group.children;
@@ -892,7 +938,7 @@ BARS.defineActions(() => {
 				Undo.finishEdit('Add image as layer');
 				updateInterfacePanels();
 				BARS.updateConditions();
-				(BarItems.move_layer_tool as Tool).select();
+				BarItems.move_layer_tool.select();
 			})
 		}
 	})
@@ -907,16 +953,18 @@ BARS.defineActions(() => {
 			if (!texture.layers_enabled) texture.activateLayers(false);
 			
 			let group = new TextureLayerGroup({name: 'Layer Group'}, texture);
+			group.parent_uuid = group.texture.selected_layer?.parent_uuid || '';
 			let i = group.texture.layers.indexOf(group.texture.selected_layer);
 			if (i == -1) {
 				group.texture.layers.push(group);
 			} else {
 				group.texture.layers.splice(i+1, 0, group);
 			}
-			if (group.texture.selected_layer) {
-				group.texture.selected_layer.parent_uuid = group.uuid;
+			for (let layer of group.texture.layers) {
+				if (layer == group || !layer.selected) continue;
+				layer.parent_uuid = group.uuid;
 			}
-
+			group.select();
 			Undo.finishEdit('Create layer group');
 		}
 	})
@@ -933,7 +981,7 @@ BARS.defineActions(() => {
 			let texture = Texture.selected;
 			Undo.initEdit({textures: [texture]});
 			
-			let groups = texture.layers.filter(l => l.selected && l instanceof TextureLayerGroup);
+			let groups = texture.layers.filter(l => l.selected && l instanceof TextureLayerGroup && !l.parent?.selected);
 			for (let group of groups) {
 				for (let layer of texture.layers) {
 					if (layer.parent_uuid == group.uuid) {
@@ -986,7 +1034,8 @@ BARS.defineActions(() => {
 			show_bar: true
 		},
 		getInterval(event) {
-			return 1;
+			if (event.ctrlOrCmd || Pressing.overrides.ctrl) return 1;
+			return settings.opacity_range.value == '255' ? 4 : 2;
 		},
 		get() {
 			let opacity_range = settings.opacity_range.value == '255' ? 255 : 100;
@@ -1077,7 +1126,7 @@ BARS.defineActions(() => {
 	})
 })
 
-Interface.definePanels(function() {
+definePanels(function() {
 	Vue.component('texture-layer-icon', {
 		props: {
 			layer: TextureLayer
@@ -1249,14 +1298,14 @@ Interface.definePanels(function() {
 						if (active && !Menu.open) {
 							convertTouchEvent(e2);
 							let target_layer = drop_target;
-							if (!target_layer || target_layer == layer || layerIsChildOf(target_layer, layer) ) return;
+							if (!target_layer || layerIsChildOf(target_layer, layer) ) return;
+							if (target_layer == layer && !target_is_list) return;
 
 							let index = texture.layers.indexOf(target_layer);
 
 							if (index == -1) return;
 							if (texture.layers.indexOf(layer) < index) index--;
 							if (order == -1) index++;
-							if (texture.layers[index] == layer && order) return;
 							
 							Undo.initEdit({textures: [texture]});
 
@@ -1343,6 +1392,7 @@ Interface.definePanels(function() {
 						<i
 							v-if="layer.type == 'layer_group'"
 							@click.stop="layer.folded = !layer.folded" class="icon-open-state fa"
+							@dblclick.stop
 							:class='{"fa-angle-right": layer.folded, "fa-angle-down": !layer.folded}'
 						></i>
 

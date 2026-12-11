@@ -49,7 +49,7 @@ export function initializeDesktopApp() {
 		Blockbench.addFlag('dev')
 	}
 
-	settings.interface_scale.onChange(settings.interface_scale.value);
+	if (settings.interface_scale.value != 100) settings.interface_scale.onChange(settings.interface_scale.value);
 
 	if (settings.native_window_frame.value != true) {
 		// Window controls
@@ -92,10 +92,23 @@ export function initializeDesktopApp() {
 		action.toElement('#update_menu');
 	}
 }
+// Protocol
+function openProtocolURL(url: string) {
+	const segments = url.split(/;/);
+	const parameters: Record<string, string|boolean> = {};
+	for (let segment of segments) {
+		let key: string, value: string | boolean;
+		[key, value] = segment.split('=');
+		if (!value) value = true;
+		if (typeof value == 'string') value = value.replace(/[\s/]$/, '');
+		parameters[key] = value;
+	}
+	Blockbench.dispatchEvent('handle_url_parameters', {parameters, type: 'protocol'});
+}
 //Load Model
 export function loadOpenWithBlockbenchFile() {
 	function load(path: string) {
-		if (!path || path.length < 7 || path.startsWith('--') || !path.match(/.\.\w+$/)) return;
+		if (!path || path.length < 7 || path.startsWith('--') || path.endsWith('.asar') || !path.match(/.\.\w+$/)) return;
 		var extension = pathToExtension(path);
 		if (extension == 'png') {
 			Blockbench.read([path], {readtype: 'image'}, (files) => {
@@ -154,6 +167,9 @@ window.alert = function(message: string, title?: string) {
 		detail: message
 	});
 }
+ipcRenderer.on('open-url', (event, url) => {
+	openProtocolURL(url);
+})
 
 //Recent Projects
 export type RecentProjectData = {
@@ -163,6 +179,7 @@ export type RecentProjectData = {
 	day: number
 	favorite: boolean
 	textures?: string[]
+	texture_sets?: string[]
 	animation_files?: string[]
 }
 export function updateRecentProjects() {
@@ -210,6 +227,7 @@ export function updateRecentProjectData() {
 	if (project.name.length > 48) project.name = project.name.substr(0, 20) + '...' + project.name.substr(-20);
 
 	project.textures = Texture.all.filter(t => t.path).map(t => t.path);
+	project.texture_sets = TextureGroup.all.filter(t => t.is_material && t.material_config).map(t => t.material_config.getFilePath());
 
 	if (Format.animation_files) {
 		project.animation_files = [];
@@ -316,16 +334,26 @@ export function loadDataFromModelMemory() {
 	let project = Project && Project.getProjectMemory();
 	if (!project) return;
 
-	if (project.textures) {
+	let remember = Format.remember_files ?? [];
+	if (project.textures && remember.includes('textures')) {
 		Blockbench.read(project.textures, {}, files => {
 			files.forEach(f => {
 				if (!Texture.all.find(t => t.path == f.path)) {
-					new Texture({name: f.name}).fromFile(f).add(false).fillParticle();
+					new Texture({name: f.name}).fromFile(f).add(false);
 				}
 			})
 		})
 	}
-	if (project.animation_files && Format.animation_files) {
+	if (project.texture_sets && remember.includes('texture_sets')) {
+		Blockbench.read(project.texture_sets, {}, files => {
+			files.forEach(f => {
+				if (!TextureGroup.all.find(tg => tg.material_config.getFilePath() == f.path)) {
+					importTextureSet(f, false);
+				}
+			})
+		})
+	}
+	if (project.animation_files && remember.includes('animation_files')) {
 		Project.memory_animation_files_to_load = project.animation_files;
 	}
 	Blockbench.dispatchEvent('load_from_recent_project_data', {data: project});

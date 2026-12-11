@@ -257,7 +257,7 @@ export const Clipbench = {
 		})
 		for (let fkey in mesh.faces) {
 			let face = mesh.faces[fkey];
-			if (face.isSelected(fkey)) {
+			if (face.isSelected(fkey) && face.vertices.allAre(vkey => this.vertices[vkey])) {
 				this.faces[fkey] = new MeshFace(null, face);
 			}
 		}
@@ -279,6 +279,7 @@ export const Clipbench = {
 
 			for (let old_fkey in this.faces) {
 				let old_face = this.faces[old_fkey];
+				if (!old_face.vertices.allAre(old_vkey => old_vertices.includes(old_vkey))) continue;
 				let new_face = new MeshFace(mesh, old_face);
 				Property.resetUniqueValues(MeshFace, new_face);
 				let new_face_vertices = new_face.vertices.map(old_vkey => {
@@ -314,13 +315,13 @@ export const Clipbench = {
 		}
 		Outliner.selected.length = 0
 		if (isApp) {
-			var raw = clipboard.readHTML()
+			let raw = clipboard.readHTML()
 			try {
-				var data = JSON.parse(raw)
+				let data = JSON.parse(raw)
 				if (data.type === 'elements' && data.content) {
 					Clipbench.groups = undefined;
 					Clipbench.elements = data.content;
-				} else if (data.type === 'group' && data.content) {
+				} else if (data.type === 'groups' && data.content) {
 					Clipbench.groups = data.content;
 					Clipbench.elements = [];
 				}
@@ -430,6 +431,7 @@ export const Clipbench = {
 		}
 	
 		if (isApp) {
+			// TODO: Upgrade Clipboard API usage: https://www.electronjs.org/blog/electron-44-0
 			var image = clipboard.readImage().toDataURL();
 			loadFromDataUrl(image);
 		} else {

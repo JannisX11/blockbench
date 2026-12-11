@@ -1,11 +1,12 @@
 import { Filesystem } from "../file_system";
 import { FormResultValue } from "../interface/form";
+import { definePanels } from "../interface/panels";
 import { CSS3DObject } from "../lib/CSS3DRenderer";
 import { clipboard } from "../native_apis";
 import { addEventListeners, getAverageRGB } from "../util/util";
 import { Preview } from "./preview";
 
-export type ReferenceImageViewMode = 'flat_image' | 'billboard';
+export type ReferenceImageViewMode = 'flat_image' | 'blueprint' | 'plane';
 export type ReferenceImageLayer = 'background' | 'viewport' | 'float' | 'blueprint';
 export type ReferenceImageScope = 'project' | 'global' | 'built_in';
 
@@ -18,8 +19,8 @@ interface ReferenceImageOptions {
 	condition?: ConditionResolvable;
 	position?: ArrayVector2
 	size?: ArrayVector2
-	billboard_position?: ArrayVector3
-	billboard_rotation?: ArrayVector3
+	plane_position?: ArrayVector3
+	plane_rotation?: ArrayVector3
 	flip_x?: boolean
 	flip_y?: boolean
 	rotation?: number
@@ -38,14 +39,13 @@ export class ReferenceImage {
 	layer: ReferenceImageLayer = 'background';
 	scope: ReferenceImageScope = 'project';
 	view_mode: ReferenceImageViewMode = 'flat_image';
-	is_blueprint: boolean = false;
 	position: number[] = [0, 0];
 	size: number[] = [0, 0];
 	flip_x: boolean = false;
 	flip_y: boolean = false;
 	rotation: number = 0;
-	billboard_position?: ArrayVector3
-	billboard_rotation?: ArrayVector3
+	plane_position?: ArrayVector3
+	plane_rotation?: ArrayVector3
 	opacity: number = 0;
 	visibility: boolean = true;
 	sync_to_timeline: boolean = true;
@@ -118,10 +118,10 @@ export class ReferenceImage {
 		}
 		this.scene_object = new CSS3DObject(this.node);
 		switch (Format.forward_direction) {
-			case '-z': this.billboard_rotation[1] = 180; this.billboard_position[2] = Format.block_size; break;
-			case '+z': this.billboard_rotation[1] = 0; this.billboard_position[2] = -Format.block_size; break;
-			case '-x': this.billboard_rotation[1] = -90; this.billboard_position[0] = Format.block_size; break;
-			case '+x': this.billboard_rotation[1] = 90; this.billboard_position[0] = -Format.block_size; break;
+			case '-z': this.plane_rotation[1] = 180; this.plane_position[2] = Format.block_size; break;
+			case '+z': this.plane_rotation[1] = 0; this.plane_position[2] = -Format.block_size; break;
+			case '-x': this.plane_rotation[1] = -90; this.plane_position[0] = Format.block_size; break;
+			case '+x': this.plane_rotation[1] = 90; this.plane_position[0] = -Format.block_size; break;
 		}
 
 		let onload = () => {
@@ -164,6 +164,12 @@ export class ReferenceImage {
 	get source_height(): number {
 		return (this.is_video ? this.video.videoHeight : this.img.naturalHeight) || 16;
 	}
+	get is_blueprint(): boolean {
+		return this.view_mode == 'blueprint';
+	}
+	set is_blueprint(v: boolean) {
+		if (v) this.view_mode = 'blueprint';
+	}
 	extend(data: ReferenceImageOptions) {
 		if (data.size instanceof Array) this.auto_aspect_ratio = false;
 
@@ -171,6 +177,7 @@ export class ReferenceImage {
 			data.layer = 'background';
 			data.is_blueprint = true;
 		}
+		if (data.is_blueprint) this.view_mode = 'blueprint';
 
 		if (data.modes instanceof Array) {
 			this.modes.replace(data.modes);
@@ -201,7 +208,7 @@ export class ReferenceImage {
 		// @ts-expect-error
 		if (this.modes.length && !this.modes.includes(Modes.selected.id)) return false;
 		if (this.is_blueprint) {
-			return Preview.all.find(p => p.isOrtho && p.angle == this.attached_side) !== undefined;
+			return Format.image_editor || Preview.all.some(p => p.isOrtho && p.angle == this.attached_side);
 		}
 		return true;
 	}
@@ -210,9 +217,6 @@ export class ReferenceImage {
 		if (Preview.selected && Preview.selected.angle) {
 			this.enableBlueprintMode();
 			this.changeLayer('background');
-		}
-		if (Format.image_editor) {
-			this.changeLayer('viewport');
 		}
 		this.scope = 'project';
 		this.update();
@@ -224,9 +228,6 @@ export class ReferenceImage {
 		if (Preview.selected && Preview.selected.angle) {
 			this.enableBlueprintMode();
 			this.changeLayer('background');
-		}
-		if (Format.image_editor) {
-			this.changeLayer('viewport');
 		}
 		this.scope = 'global';
 		this.update();
@@ -292,7 +293,7 @@ export class ReferenceImage {
 		}
 
 		this.node.setAttribute('reference_layer', this.layer);
-		if (this.view_mode == 'flat_image') {
+		if (this.view_mode != 'plane') {
 			Canvas.scene.remove(this.scene_object);
 			this.node.classList.remove('in_scene');
 			this.node.style.zIndex = '';
@@ -326,10 +327,10 @@ export class ReferenceImage {
 		let image_content = this.is_video ? this.video : this.img;
 
 		image_content.style.display = (this.visibility && this.image_is_loaded) ? 'block' : 'none';
-		image_content.style.opacity = this.opacity.toString();
+		image_content.style.opacity = (this.opacity * (ReferenceImage.selected == this ? 0.8 : 1)).toString();
 
 		let transforms = [];
-		if (this.rotation) transforms.push(`rotate(${this.rotation}deg)`);
+		if (this.rotation && this.view_mode != 'plane') transforms.push(`rotate(${this.rotation}deg)`);
 		if (this.flip_x) transforms.push('scaleX(-1)');
 		if (this.flip_y) transforms.push('scaleY(-1)');
 		image_content.style.transform = transforms.join(' ');
@@ -353,7 +354,9 @@ export class ReferenceImage {
 		if (!this.selected && this.clear_mode) {
 			let light_mode = document.body.classList.contains('light_mode');
 			this.node.style.filter = (light_mode != this.dark_background ? '' : 'invert(1) ') + 'contrast(1.2)';
-			this.node.style.mixBlendMode = 'lighten';
+			if (this.view_mode != 'plane') {//Changing mixblendmode moves the element to a different rendering layer and messes up 3D transformation
+				this.node.style.mixBlendMode = 'lighten';
+			}
 
 		} else {
 			this.node.style.filter = '';
@@ -366,7 +369,7 @@ export class ReferenceImage {
 			this.setupEditHandles()
 		}
 		if (this.selected) {
-			if (this.view_mode == 'billboard') {
+			if (this.view_mode == 'plane') {
 				Interface.preview.append(this.toolbar);
 			} else {
 				this.node.append(this.toolbar);
@@ -383,20 +386,43 @@ export class ReferenceImage {
 			this.toolbar.querySelector('.tool[tool_id=flip_x]').classList.toggle('enabled', this.flip_x);
 			this.toolbar.querySelector('.tool[tool_id=flip_y]').classList.toggle('enabled', this.flip_y);
 			this.toolbar.querySelector('.tool[tool_id=visibility]').classList.toggle('enabled', this.visibility);
-			(this.toolbar.querySelector('.tool[tool_id=rotation]') as HTMLElement).style.display = this.view_mode == 'billboard' ? 'block' : 'none';
+			(this.toolbar.querySelector('.tool[tool_id=rotation]') as HTMLElement).style.display = this.view_mode == 'plane' ? 'block' : 'none';
 		}
 		return this;
 	}
-	getZoomLevel() {
-		let preview = this.is_blueprint && Preview.all.find(p => p.isOrtho && p.angle == this.attached_side);
-		return preview ? preview.camOrtho.zoom * 2 : 1;
+	getZoomLevel(): number {
+		if (Format.image_editor) {
+			return this.is_blueprint ? UVEditor.zoom : 1;
+		} else {
+			let preview = this.is_blueprint && Preview.all.find(p => p.isOrtho && p.angle == this.attached_side);
+			return preview ? preview.camOrtho.zoom * 2 : 1;
+		}
 	}
-	updateTransform() {
-		if (!(this.node.isConnected || this.view_mode == 'billboard')) return;
-		let preview = this.is_blueprint && Preview.all.find(p => p.isOrtho && p.angle == this.attached_side);
+	updateTransform(): this {
+		if (!(this.node.isConnected || this.view_mode == 'plane')) return this;
+		if (Format.image_editor && this.is_blueprint) {
+			let uv_viewport = UVEditor.vue.$refs.viewport;
+			if (!uv_viewport || !uv_viewport.clientWidth || !uv_viewport.scrollLeft) return this;
+
+			let zoom = this.getZoomLevel();
+			let offset_x = uv_viewport.scrollLeft - UVEditor.width/2;
+			let offset_y = uv_viewport.scrollTop - UVEditor.height/2;
+			let pos_x = this.position[0] * zoom - offset_x - (this.size[0] * zoom) / 2;
+			let pos_y = this.position[1] * zoom - offset_y - (this.size[1] * zoom) / 2;
+			pos_x += UVEditor.width/2;
+			pos_y += UVEditor.height/2;
+
+			this.node.style.width = (this.size[0] * zoom) + 'px';
+			this.node.style.height = (this.size[1] * zoom) + 'px';
+			this.node.style.left = pos_x + 'px';
+			this.node.style.top  = pos_y + 'px';
+
+			return this;
+		}
+		let preview = this.is_blueprint && !Format.image_editor && Preview.all.find(p => p.isOrtho && p.angle == this.attached_side);
 		if (preview && preview.node.isConnected) {
 
-			let zoom = this.getZoomLevel();;
+			let zoom = this.getZoomLevel();
 			let pos_x = this.position[0];
 			let pos_y = this.position[1];
 			
@@ -435,17 +461,17 @@ export class ReferenceImage {
 			this.node.style.height = this.size[1] + 'px';
 			this.node.style.clipPath = '';
 
-			if (this.view_mode == 'flat_image') {
+			if (this.view_mode == 'flat_image' || this.view_mode == 'blueprint') {
 				let position = this.getClampedPosition();
 				this.node.style.left = (position[0] - this.size[0]/2) + 'px';
 				this.node.style.top  = (position[1] - this.size[1]/2) + 'px';
 
-			} else if (this.view_mode == 'billboard') {
+			} else if (this.view_mode == 'plane') {
 				this.node.style.left = '0';
 				this.node.style.top  = '0';
 				this.scene_object.discardCopyElements();
-				this.scene_object.position.fromArray(this.billboard_position);
-				this.scene_object.rotation.fromArray(this.billboard_rotation.map(v => Math.degToRad(v)) as ArrayVector3);
+				this.scene_object.position.fromArray(this.plane_position);
+				this.scene_object.rotation.fromArray(this.plane_rotation.map(v => Math.degToRad(v)) as ArrayVector3);
 				let scale = Format.block_size / 128;
 				this.scene_object.scale.set(scale, scale, scale);
 			}
@@ -472,6 +498,7 @@ export class ReferenceImage {
 		}
 	}
 	detach() {
+		if (this.scene_object) this.scene_object.removeFromParent();
 		this.node.remove();
 	}
 	setupEditHandles() {
@@ -490,7 +517,7 @@ export class ReferenceImage {
 				let local_sign_x = sign_x;
 				let local_sign_y = sign_y;
 
-				if (this.view_mode == 'billboard') {
+				if (this.view_mode == 'plane') {
 					let corner_rect = corner.getBoundingClientRect();
 					let ref_rect = this.node.getBoundingClientRect();
 					let ref_center = [Math.lerp(ref_rect.left, ref_rect.right, 0.5), Math.lerp(ref_rect.top, ref_rect.bottom, 0.5)];
@@ -514,16 +541,16 @@ export class ReferenceImage {
 						24 / zoom_level
 					];
 					this.size[0] = Math.max(original_size[0] + offset[0] * local_sign_x, max_size[0]);
-					this.position[0] = original_position[0] + offset[0] / 2, 0;
+					this.position[0] = original_position[0] + offset[0] / 2;
 
 					if (!e2.ctrlOrCmd && !Pressing.overrides.ctrl) {
 						offset[1] = local_sign_y * (this.size[0] / this.aspect_ratio - original_size[1]);
 					}
 
 					this.size[1] = Math.max(original_size[1] + offset[1] * local_sign_y, max_size[1]);
-					this.position[1] = original_position[1] + offset[1] / 2, 0;
+					this.position[1] = original_position[1] + offset[1] / 2;
 
-					if (!this.is_blueprint && this.view_mode == 'flat_image') {
+					if (this.view_mode == 'flat_image') {
 						this.position.replace(this.getClampedPosition());
 					}
 
@@ -650,7 +677,7 @@ export class ReferenceImage {
 				}
 				return 'custom';
 			}
-			let dialog = new ConfigDialog('reference_image_billboard_rotation', {
+			let dialog = new ConfigDialog('reference_image_plane_rotation', {
 				// TODO: localization
 				title: 'Rotation',
 				width: 360,
@@ -658,7 +685,7 @@ export class ReferenceImage {
 					side: {
 						label: 'Side',
 						type: 'select',
-						value: getRotationSide(self.billboard_rotation),
+						value: getRotationSide(self.plane_rotation),
 						options: {
 							north: 'direction.north',
 							east: 'direction.east',
@@ -674,7 +701,7 @@ export class ReferenceImage {
 						type: 'vector',
 						dimensions: 3,
 						step: 2.5,
-						value: self.billboard_rotation,
+						value: self.plane_rotation,
 					}
 				}
 			}).show();
@@ -683,11 +710,11 @@ export class ReferenceImage {
 				if (changed_keys.includes('side')) {
 					let value = snap_sides[result.side];
 					if (value) {
-						self.billboard_rotation.replace(value as ArrayVector3);
+						self.plane_rotation.replace(value as ArrayVector3);
 						dialog.form.setValues({vector: value}, false);
 					}
 				} else {
-					self.billboard_rotation.replace(result.vector as ArrayVector3);
+					self.plane_rotation.replace(result.vector as ArrayVector3);
 					let side = getRotationSide(result.vector as ArrayVector3);
 					dialog.form.setValues({side}, false);
 				}
@@ -733,8 +760,8 @@ export class ReferenceImage {
 				convertTouchEvent(e1);
 
 				let original_position = this.position.slice();
-				let original_b_position = this.billboard_position.slice();
-				let original_b_rotation = this.billboard_rotation.slice();
+				let original_b_position = this.plane_position.slice();
+				let original_b_rotation = this.plane_rotation.slice();
 				let zoom = this.getZoomLevel();
 				let z_movement = target_classes.contains('reference_image_z_handle');
 
@@ -745,7 +772,7 @@ export class ReferenceImage {
 						(e2.clientY - e1.clientY),
 					];
 
-					if (this.view_mode == 'billboard') {
+					if (this.view_mode == 'plane') {
 						let preview = Preview.selected;
 						let control_scale = preview.calculateControlScale(this.scene_object.position);
 						let vector = new THREE.Vector3(offset[0], -offset[1], 0).multiplyScalar(control_scale / 14);
@@ -768,14 +795,17 @@ export class ReferenceImage {
 						}
 						vector.applyQuaternion(this.scene_object.quaternion);
 
-						this.billboard_position.replace(original_b_position);
-						this.billboard_position.V3_add(vector);
+						this.plane_position.V3_set(
+							Math.roundTo(original_b_position[0] + vector.x, 4),
+							Math.roundTo(original_b_position[1] + vector.y, 4),
+							Math.roundTo(original_b_position[2] + vector.z, 4),
+						)
 
 					} else {
 						this.position[0] = original_position[0] + offset[0] / zoom;
 						this.position[1] = original_position[1] + offset[1] / zoom;
 
-						if (!this.is_blueprint) {
+						if (this.view_mode == 'flat_image') {
 							this.position.replace(this.getClampedPosition());
 						}
 					}
@@ -803,7 +833,7 @@ export class ReferenceImage {
 	projectMouseCursor(x: number, y: number): boolean | ArrayVector2 {
 		if (!this.resolveCondition() || !this.visibility) return false;
 
-		if (this.view_mode == 'billboard') {
+		if (this.view_mode == 'plane') {
 			let pointerevents = this.node.style.pointerEvents;
 			this.node.style.pointerEvents = 'all';
 			let hits = document.elementsFromPoint(x, y);
@@ -872,14 +902,13 @@ export class ReferenceImage {
 			case 'built_in': ReferenceImage.built_in.remove(this); break;
 		}
 		this.save();
+		this.detach();
 		this.removed = true;
-		if (this.scene_object) this.scene_object.removeFromParent();
-		this.node.remove();
 	}
 	changeLayer(layer: ReferenceImageLayer): this {
 		if (layer == this.layer) return;
 
-		if (this.is_blueprint) this.is_blueprint = false;
+		if (this.is_blueprint) this.view_mode = 'flat_image';
 		if (layer == 'float' || this.layer == 'float') {
 			let preview_offset = $(Interface.preview).offset();
 			let workscreen_offset = $(Interface.work_screen).offset();
@@ -888,9 +917,9 @@ export class ReferenceImage {
 			this.position[0] += (preview_offset.left - workscreen_offset.left) * sign;
 			this.position[1] += (preview_offset.top - workscreen_offset.top) * sign;
 		}
-		if (this.view_mode == 'billboard') {
+		if (this.view_mode == 'plane') {
 			ReferenceImage.active.forEach(ref => {
-				if (ref.view_mode == 'billboard') ref.layer = layer;
+				if (ref.view_mode == 'plane') ref.layer = layer;
 			})
 		}
 		this.layer = layer;
@@ -913,16 +942,25 @@ export class ReferenceImage {
 		return this;
 	}
 	enableBlueprintMode(): this {
-		if (this.is_blueprint) return this;
-		if (Preview.selected?.angle) {
-			this.is_blueprint = true;
+		if (this.view_mode == 'blueprint') return this;
+		if (Preview.selected?.angle || Format.image_editor) {
+			this.view_mode = 'blueprint';
 			if (this.layer == 'float') this.changeLayer('viewport');
-			this.attached_side = Preview.selected.angle;
+			this.attached_side = Preview.selected?.angle;
 			this.position.V2_set(0, 0);
 		}
 		return this;
 	}
 	propertiesDialog(): this {
+		let view_mode_options: Record<string, string> = {
+			flat_image: 'reference_image.view_mode.flat_image',
+		};
+		if (!Format.image_editor) {
+			view_mode_options.plane = 'reference_image.view_mode.plane';
+		}
+		if (Preview.selected.angle || this.is_blueprint) {
+			view_mode_options.blueprint = 'reference_image.blueprint';
+		}
 		new Dialog('reference_image_properties', {
 			title: 'data.reference_image',
 			form: {
@@ -931,11 +969,7 @@ export class ReferenceImage {
 					value: this.source,
 					extensions: this.is_video ? ReferenceImage.video_extensions : ReferenceImage.supported_extensions
 				},
-				view_mode: {type: 'inline_select', label: 'reference_image.view_mode', value: this.view_mode, condition: () => !Format.image_editor, options: {
-					flat_image: 'reference_image.view_mode.flat_image',
-					//blueprint: 'reference_image.view_mode.blueprint',
-					billboard: 'reference_image.view_mode.billboard',
-				}},
+				view_mode: {type: 'inline_select', label: 'reference_image.view_mode', value: this.view_mode, condition: () => !Format.image_editor, options: view_mode_options},
 				layer: {type: 'select', label: 'reference_image.layer', value: this.layer, options: {
 					background: 'reference_image.layer.background',
 					viewport: 'reference_image.layer.viewport',
@@ -945,15 +979,15 @@ export class ReferenceImage {
 					project: 'reference_image.scope.project',
 					global: 'reference_image.scope.global',
 				}},
-				position: {type: 'vector', label: 'reference_image.position', dimensions: 2, value: this.position, condition: (form) => form.view_mode != 'billboard'},
-				billboard_position: {type: 'vector', label: 'reference_image.position', dimensions: 3, value: this.billboard_position, condition: (form) => form.view_mode == 'billboard'},
+				position: {type: 'vector', label: 'reference_image.position', dimensions: 2, value: this.position, condition: (form) => form.view_mode != 'plane'},
+				plane_position: {type: 'vector', label: 'reference_image.position', dimensions: 3, value: this.plane_position, condition: (form) => form.view_mode == 'plane'},
+				plane_rotation: {type: 'vector', label: 'reference_image.rotation', dimensions: 3, value: this.plane_rotation, condition: (form) => form.view_mode == 'plane'},
 				size: {type: 'vector', label: 'reference_image.size', dimensions: 2, linked_ratio: true, value: this.size},
-				rotation: {type: 'number', label: 'reference_image.rotation', value: this.rotation},
+				rotation: {type: 'number', label: 'reference_image.rotation', value: this.rotation, condition: (form) => form.view_mode != 'plane'},
 				opacity: {type: 'range', label: 'reference_image.opacity', editable_range_label: true, value: this.opacity * 100, min: 0, max: 100, step: 1},
 				visibility: {type: 'checkbox', label: 'reference_image.visibility', value: this.visibility},
 				sync_to_timeline: {type: 'checkbox', label: 'reference_image.sync_to_timeline', value: this.sync_to_timeline, condition: this.is_video && Format.animation_mode},
-				cull_backface: {type: 'checkbox', label: 'reference_image.cull_backface', value: this.cull_backface, condition: (form) => form.view_mode == 'billboard'},
-				//is_blueprint: {type: 'checkbox', label: 'reference_image.blueprint', value: this.is_blueprint, condition: () => Preview.selected.angle},
+				cull_backface: {type: 'checkbox', label: 'reference_image.cull_backface', value: this.cull_backface, condition: (form) => form.view_mode == 'plane'},
 				clear_mode: {type: 'checkbox', label: 'reference_image.clear_mode', value: this.clear_mode},
 			},
 			onConfirm: (result) => {
@@ -961,10 +995,10 @@ export class ReferenceImage {
 				let clear_mode_before = this.clear_mode;
 				this.extend({
 					source: result.source,
-					//is_blueprint: result.is_blueprint,
 					view_mode: result.view_mode,
 					position: result.position,
-					billboard_position: result.billboard_position,
+					plane_position: result.plane_position,
+					plane_rotation: result.plane_rotation,
 					size: result.size,
 					rotation: result.rotation,
 					opacity: result.opacity / 100,
@@ -1053,9 +1087,9 @@ ReferenceImage.prototype.menu = new Menu([
 	{
 		id: 'clear_mode',
 		name: 'reference_image.clear_mode',
-		icon: (ref) => ref.clear_mode,
-		//condition: ref => ref.is_blueprint,
-		click(ref) {
+		icon: (ref: ReferenceImage) => ref.clear_mode,
+		condition: (ref: ReferenceImage) => ref.view_mode != 'plane',
+		click(ref: ReferenceImage) {
 			ref.clear_mode = !ref.clear_mode;
 			ref.updateClearMode();
 			ref.update().save();
@@ -1070,20 +1104,21 @@ ReferenceImage.prototype.menu = new Menu([
 	{
 		name: 'reference_image.view_mode',
 		icon: 'pin_end',
-		condition: () => !Format.image_editor,
-		children: (reference) => {
-			let view_mode = {
+		children: (reference: ReferenceImage) => {
+			let view_mode: Record<ReferenceImageViewMode, string|null> = {
 				flat_image: 'reference_image.view_mode.flat_image',
-				billboard: 'reference_image.view_mode.billboard',
+				plane: Format.image_editor ? null : 'reference_image.view_mode.plane',
+				blueprint: (Preview.selected.angle || Format.image_editor || reference.is_blueprint) ? 'reference_image.blueprint' : null,
 			}
 			let children = [];
 			for (let key in view_mode) {
+				if (!view_mode[key]) continue;
 				children.push({
 					id: key,
 					name: view_mode[key],
 					icon: reference.view_mode == key ? 'far.fa-dot-circle' : 'far.fa-circle',
 					click() {
-						reference.view_mode = key;
+						reference.view_mode = key as ReferenceImageViewMode;
 						reference.update().save();
 					}
 				})
@@ -1168,12 +1203,11 @@ ReferenceImage.prototype.menu = new Menu([
 new Property(ReferenceImage, 'string', 'name', {default: 'Reference'});
 new Property(ReferenceImage, 'string', 'layer', {default: 'background'});
 new Property(ReferenceImage, 'string', 'scope', {default: 'global'});
-new Property(ReferenceImage, 'boolean', 'is_blueprint');
 new Property(ReferenceImage, 'enum', 'view_mode', {default: 'flat_image'});
 new Property(ReferenceImage, 'vector2', 'position');
 new Property(ReferenceImage, 'vector2', 'size', {default: [400, 300]});
-new Property(ReferenceImage, 'vector', 'billboard_position');
-new Property(ReferenceImage, 'vector', 'billboard_rotation');
+new Property(ReferenceImage, 'vector', 'plane_position');
+new Property(ReferenceImage, 'vector', 'plane_rotation');
 new Property(ReferenceImage, 'boolean', 'flip_x');
 new Property(ReferenceImage, 'boolean', 'flip_y');
 new Property(ReferenceImage, 'number', 'rotation');
@@ -1289,7 +1323,7 @@ export const ReferenceImageMode = {
 						condition: () => !Format.image_editor,
 						options: {
 							flat_image: 'reference_image.view_mode.flat_image',
-							billboard: 'reference_image.view_mode.billboard',
+							plane: 'reference_image.view_mode.plane',
 						}
 					},
 					layer: {type: 'select', label: 'reference_image.layer', value: 'background', options: {
@@ -1304,7 +1338,7 @@ export const ReferenceImageMode = {
 					},
 				},
 				onFormChange(result) {
-					icon.classList.toggle('billboard', result.view_mode == 'billboard');
+					icon.classList.toggle('plane', result.view_mode == 'plane');
 				},
 				onConfirm(result) {
 					resolve(result);
@@ -1322,11 +1356,9 @@ export const ReferenceImageMode = {
 			let ref = new ReferenceImage({
 				source: file.content as string,
 				name: file.name,
+				layer: options.layer,
 				view_mode: options.view_mode
 			});
-			if (Format.image_editor) {
-				ref.layer = 'viewport';
-			}
 			if (options.global) {
 				ref.addAsGlobalReference(true);
 			} else {
@@ -1519,7 +1551,7 @@ BARS.defineActions(function() {
 	});
 })
 
-Interface.definePanels(function() {
+definePanels(function() {
 	ReferenceImageMode.toolbar = new Toolbar('reference_images', {
 		children: [
 			'add_reference_image',

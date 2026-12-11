@@ -14,7 +14,7 @@ remote.initialize();
 
 let all_wins = [];
 let orig_win;
-let load_project_data;
+let open_window_options;
 
 (() => {
 	// Allow advanced users to specify a custom userData directory.
@@ -58,6 +58,14 @@ if (LaunchSettings.get('hardware_acceleration') == false) {
 	}
 }
 
+if (process.defaultApp) {
+	if (process.argv.length >= 2) {
+		app.setAsDefaultProtocolClient('blockbench', process.execPath, [path.resolve(process.argv[1])])
+	}
+} else {
+	app.setAsDefaultProtocolClient('blockbench')
+}
+
 function createWindow(second_instance, options = {}) {
 	if (app.requestSingleInstanceLock && !app.requestSingleInstanceLock()) {
 		app.quit()
@@ -79,7 +87,8 @@ function createWindow(second_instance, options = {}) {
 			webSecurity: true,
 			nodeIntegration: true,
 			contextIsolation: false,
-			enableRemoteModule: true
+			enableRemoteModule: true,
+			additionalArguments: options.isolated ? ['--isolated'] : []
 		}
 	};
 	if (options.position) {
@@ -163,7 +172,6 @@ function createWindow(second_instance, options = {}) {
 		win.setMenu(null);
 	}
 	
-	if (options.maximize !== false) win.maximize()
 
 	let index_path = path.join(__dirname, './../index.html')
 	let url_path = url.format({
@@ -173,10 +181,11 @@ function createWindow(second_instance, options = {}) {
 	});
 	win.loadURL(url_path).finally(() => {
 		win.show();
+		if (options.maximize !== false) win.maximize();
 	});
 	win.on('closed', () => {
-		win = null;
 		all_wins.splice(all_wins.indexOf(win), 1);
+		win = null;
 	})
 	if (second_instance === true) {
 		win.webContents.second_instance = true;
@@ -191,6 +200,7 @@ app.commandLine.appendSwitch('enable-accelerated-video')
 app.on('second-instance', function (event, argv, cwd) {
 	process.argv = argv;
 	let win = all_wins.find(win => !win.isDestroyed());
+	runProtocol(argv, win);
 	if (win && argv[argv.length-1 || 1] && argv[argv.length-1 || 1].substr(0, 2) !== '--') {
 		win.webContents.send('open-model', argv[argv.length-1 || 1]);
 		win.focus();
@@ -203,6 +213,12 @@ app.on('open-file', function (event, path) {
 	let win = all_wins.find(win => !win.isDestroyed());
 	if (win) {
 		win.webContents.send('open-model', path);
+	}
+})
+app.on('open-url', function (event, url) {
+	let win = all_wins.find(win => !win.isDestroyed());
+	if (win) {
+		win.webContents.send('open-url', path);
 	}
 })
 
@@ -221,8 +237,9 @@ ipcMain.on('dragging-tab', (event, value) => {
 		win.webContents.send('accept-detached-tab', JSON.parse(value));
 	})
 })
-ipcMain.on('new-window', (event, data, position) => {
-	if (typeof data == 'string') load_project_data = JSON.parse(data);
+ipcMain.on('new-window', (event, open_options, position) => {
+	if (typeof open_options == 'string') open_options = JSON.parse(open_options);
+	open_window_options = open_options;
 	if (position) {
 		position = JSON.parse(position)
 		let place_in_window = all_wins.find(win => {
@@ -233,17 +250,20 @@ ipcMain.on('new-window', (event, data, position) => {
 				 && position.offset[1] >= pos[1] && position.offset[1] <= pos[1] + size[1]);
 		})
 		if (place_in_window) {
-			place_in_window.send('load-tab', load_project_data);
+			place_in_window.send('load-tab', open_options.project);
 			place_in_window.focus();
-			load_project_data = null;
+			open_options = null;
 		} else {
 			createWindow(true, {
 				maximize: false,
-				position: position.offset
+				position: position.offset,
+				isolated: open_options.isolated
 			});
 		}
 	} else {
-		createWindow(true);
+		createWindow(true, {
+			isolated: open_options.isolated
+		});
 	}
 })
 ipcMain.on('close-detached-project', async (event, window_id, uuid) => {
@@ -270,6 +290,14 @@ ipcMain.on('open-in-default-app', async (event, path) => {
 	shell.openPath(path);
 })
 
+function runProtocol(args, win) {
+	const PROTOCOL = 'blockbench://';
+	let protocol_arg = args.find(arg => arg.startsWith(PROTOCOL));
+	if (protocol_arg && win && !win.isDestroyed()) {
+		win.webContents.send('open-url', protocol_arg.substring(PROTOCOL.length));
+	}
+}
+
 app.on('ready', () => {
 
 	const dev_mode = process.execPath && process.execPath.match(/node_modules[\\\/]electron/);
@@ -279,9 +307,9 @@ app.on('ready', () => {
 	let app_was_loaded = false;
 	ipcMain.on('app-loaded', () => {
 
-		if (load_project_data) {
-			all_wins[all_wins.length-1].send('load-tab', load_project_data);
-			load_project_data = null;
+		if (open_window_options && open_window_options.project) {
+			all_wins[all_wins.length-1].send('load-tab', open_window_options.project);
+			open_window_options = null;
 		}
 
 		if (app_was_loaded) {
@@ -290,6 +318,11 @@ app.on('ready', () => {
 		}
 
 		app_was_loaded = true;
+
+		try {
+			runProtocol(process.argv, orig_win);
+		} catch (err) {console.error(err)}
+
 		if (dev_mode) {
 
 			console.log('[Blockbench] App launched in development mode')

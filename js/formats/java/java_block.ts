@@ -2,6 +2,7 @@ import { ModelFormat } from "../../io/format"
 import { getTexturesById } from "../../texturing/textures"
 import { convertTextureMeshesToCubes, GeneratedItemMesh } from "./../../outliner/types/texture_mesh"
 import { LoadOptions } from "./../../io/codec"
+import { fs } from "../../native_apis"
 
 const ITEM_LAYER_LIMIT = 5
 const ITEM_PARENTS = [
@@ -99,6 +100,101 @@ function confirmGeneratedItemConversion(placeholders: GeneratedItemMesh[]) {
 	})
 }
 
+function getResourcePackRoot(path: string): string {
+	let path_arr = path.split(osfs);
+	let models_index = path_arr.lastIndexOf('models');
+	if (models_index < 2 || path_arr[models_index-2] != 'assets') return null;
+	return path_arr.slice(0, models_index-2).join(osfs);
+}
+
+function getParentModelPath(parent: string, path: string, pack_root: string): string {
+	let namespace = parent.includes(':') ? parent.split(':')[0] : 'minecraft';
+	let parent_id = parent.replace(/\w+:/, '');
+	if (pack_root) {
+		return [pack_root, 'assets', namespace, 'models', ...parent_id.split('/')].join(osfs) + '.json';
+	}
+	let path_arr = path.split(osfs);
+	let index = path_arr.length - path_arr.lastIndexOf('models');
+	path_arr.splice(-index);
+	path_arr.push('models', ...parent_id.split('/'));
+	return path_arr.join(osfs) + '.json';
+}
+
+function readParentModel(file_path: string, args: LoadOptions): any {
+	let content: string;
+	if (args?.externalDataLoader) {
+		let external = args.externalDataLoader(file_path.replaceAll('\\', '/'));
+		if (external instanceof Uint8Array) external = new TextDecoder().decode(external);
+		if (typeof external == 'string') content = external;
+	}
+	if (!content && isApp) {
+		try {
+			content = fs.readFileSync(file_path, 'utf8');
+		} catch (err) {}
+	}
+	if (!content) return null;
+	try {
+		return autoParseJSON(content, {file_path});
+	} catch (err) {
+		return null;
+	}
+}
+
+function collectParentModels(model: any, path: string, args: LoadOptions): any[] {
+	let stack = [model];
+	let current = model;
+	let current_path = path;
+	let pack_root = getResourcePackRoot(path);
+	while (current?.parent && stack.length < 32) {
+		if (current.parent.replace(/\w+:/, '').startsWith('builtin')) break;
+		let parent_path = getParentModelPath(current.parent, current_path, pack_root);
+		let parent_model = readParentModel(parent_path, args);
+		if (!parent_model) break;
+		stack.push(parent_model);
+		current = parent_model;
+		current_path = parent_path;
+	}
+	return stack;
+}
+
+function mergeParentModels(stack: any[]): any {
+	let merged: any = {};
+	for (let layer of stack) {
+		for (let key in layer) {
+			if (key == 'textures' || key == 'display') {
+				if (!merged[key]) merged[key] = {};
+				for (let slot in layer[key]) {
+					if (merged[key][slot] === undefined) merged[key][slot] = layer[key][slot];
+				}
+			} else if (merged[key] === undefined) {
+				merged[key] = layer[key];
+			}
+		}
+	}
+	for (let key in merged.textures) {
+		let value = merged.textures[key];
+		let path: string = typeof value == 'object' ? value.sprite : value;
+		let seen = new Set([key]);
+		while (typeof path == 'string' && path.startsWith('#')) {
+			let reference = path.substring(1);
+			if (seen.has(reference)) {
+				value = path = undefined;
+				break;
+			}
+			seen.add(reference);
+			value = merged.textures[reference];
+			path = typeof value == 'object' ? value.sprite : value;
+		}
+		if (typeof value == 'string' || typeof value == 'object') {
+			merged.textures[key] = value;
+		} else {
+			delete merged.textures[key];
+		}
+	}
+	delete merged.parent;
+	return merged;
+}
+
 const codec = new Codec('java_block', {
 	name: 'Java Block/Item Model',
 	remember: true,
@@ -137,13 +233,13 @@ const codec = new Codec('java_block', {
 					element.to[i] += s.inflate;
 				}
 			}
-			if (s.shade === false) {
+			if (Format.java_cube_shading_properties && !Format.java_cube_shade_direction_override && s.shade === false) {
 				element.shade = false
 			}
 			if (s.light_emission) {
 				element.light_emission = s.light_emission;
 			}
-			if (s.shade_direction_override) {
+			if (Format.java_cube_shade_direction_override && s.shade_direction_override) {
 				element.shade_direction_override = s.shade_direction_override;
 			}
 			if (!s.rotation.allEqual(0) || (!s.origin.allEqual(0) && settings.java_export_pivots.value)) {
@@ -252,7 +348,7 @@ const codec = new Codec('java_block', {
 		}
 		iterate(Outliner.root)
 
-		function checkExport(key, condition) {
+		function checkExport(key: string, condition) {
 			key = options[key]
 			if (key === undefined) {
 				return condition;
@@ -261,7 +357,7 @@ const codec = new Codec('java_block', {
 			}
 		}
 		let isTexturesOnlyModel = clear_elements.length === 0 && checkExport('parent', Project.parent != '')
-		let texturesObj: Record<string, string> = {}
+		let texturesObj: Record<string, string | {force_translucent?: boolean, sprite: string}> = {}
 		Texture.all.forEach(function(t, i){
 			let link = t.javaTextureLink()
 			if (t.particle) {
@@ -269,7 +365,7 @@ const codec = new Codec('java_block', {
 			}
 			if (!textures_used.includes(t) && !isTexturesOnlyModel) return;
 			if (t.id !== link.replace(/^#/, '')) {
-				texturesObj[t.id] = link
+				texturesObj[t.id] = t.force_translucent ? {force_translucent: true, sprite: link} : link;
 			}
 		})
 
@@ -397,6 +493,56 @@ const codec = new Codec('java_block', {
 
 		this.dispatchEvent('parse', {model});
 
+		if (!model.elements && model.parent && path && args.resolve_parent !== false && !ITEM_PARENTS.includes(model.parent)) {
+			let can_open = isApp && !model.parent.replace(/\w+:/, '').startsWith('builtin');
+			let child_args = {...args, resolve_parent: false};
+
+			let openParentModel = () => {
+				let stack = collectParentModels(model, path, args);
+				if (stack.length > 1) {
+					let merged = mergeParentModels(stack);
+					merged.parent = model.parent;
+					this.parse(merged, path, child_args);
+				} else {
+					this.parse(model, path, child_args);
+				}
+			}
+
+			if (args.resolve_parent) {
+				if (can_open) {
+					openParentModel();
+					return;
+				}
+			} else {
+				const showDialog = () => {
+					Blockbench.showMessageBox({
+						translateKey: 'child_model_only',
+						icon: 'info',
+						message: tl('message.child_model_only.message', [model.parent]),
+						commands: can_open && {
+							resolve: {text: 'message.child_model_only.resolve', description: 'message.child_model_only.resolve.desc'},
+							open: {text: 'message.child_model_only.open', description: 'message.child_model_only.open.desc'}
+						}
+					}, result => {
+						if (result == 'resolve') {
+							openParentModel();
+						} else if (result == 'open') {
+							this.parse(model, path, {...child_args, open_parent_after: true});
+						} else {
+							this.parse(model, path, child_args);
+						}
+					})
+				}
+				let project = Project;
+				setTimeout(() => {
+					project.whenNextOpen(() => {
+						showDialog();
+					});
+				}, 1);
+				return;
+			}
+		}
+
 		// Backwards compatibility with the old "add" third argument
 		const import_to_current_project = typeof args === "boolean" ? args : args.import_to_current_project
 
@@ -415,6 +561,9 @@ const codec = new Codec('java_block', {
 
 		if (!import_to_current_project && typeof model.format_version == 'string') {
 			Project.java_block_version = model.format_version;
+		}
+		if (!Format.java_cube_shade_direction_override && model.elements instanceof Array && model.elements.find(element => element.shade_direction_override)) {
+			Project.java_block_version = '26.3';
 		}
 
 		//Load
@@ -437,41 +586,50 @@ const codec = new Codec('java_block', {
 			//Create Path Array to fetch textures
 			let path_arr = path.split(osfs)
 			if (!path_arr.includes('cit')) {
-				let index = path_arr.length - path_arr.indexOf('models')
+				let index = path_arr.length - path_arr.lastIndexOf('models')
 				path_arr.splice(-index)
 			}
 
-			let texture_arr = model.textures
-
-			for (let key in texture_arr) {
-				if (typeof texture_arr[key] === 'string' && key != 'particle') {
-					let link = texture_arr[key];
-					if (link.startsWith('#') && texture_arr[link.substring(1)]) {
-						link = texture_arr[link.substring(1)];
-					}
-					let texture;
-					if (texture_by_link[link]) {
-						texture = texture_by_link[link]
-					} else {
-						texture = new Texture({id: key}).fromJavaLink(link, path_arr.slice(), args.externalDataLoader).add();
-					}
-					let path = texture_arr[key].replace(/^minecraft:/, '');
-					texture_paths[path] = texture_ids[key] = texture_by_link[link] = texture;
-					new_textures.safePush(texture);
+			function resolveTexture(key: string): {path: string, force_translucent?: boolean} {
+				let entry = model.textures[key];
+				let path = typeof entry == 'object' ? entry.sprite : entry;
+				if (path.startsWith('#') && model.textures[path.substring(1)]) {
+					entry = model.textures[path.substring(1)];
+					path = typeof entry == 'object' ? entry.sprite : entry;
 				}
+				return {path, force_translucent: typeof entry == 'object' ? entry.force_translucent : undefined};
 			}
-			if (texture_arr.particle) {
-				let link = texture_arr.particle;
-				if (link.startsWith('#') && texture_arr[link.substring(1)]) {
-					link = texture_arr[link.substring(1)];
-				}
-				if (texture_paths[link.replace(/^minecraft:/, '')]) {
-					texture_paths[link.replace(/^minecraft:/, '')].enableParticle()
+
+			for (let key in model.textures) {
+				if (key == 'particle') continue;
+
+				let entry = resolveTexture(key);
+				let link = entry.path;
+				let texture: Texture;
+				if (texture_by_link[link]) {
+					texture = texture_by_link[link]
+				} else if (link.startsWith('#')) {
+					texture = new Texture({id: key, name: link}).add(false).loadEmpty(3);
 				} else {
-					let texture = new Texture({id: 'particle'}).fromJavaLink(link, path_arr.slice(), args.externalDataLoader).enableParticle().add();
-					texture_paths[link.replace(/^minecraft:/, '')] = texture_ids.particle = texture;
+					texture = new Texture({id: key}).fromJavaLink(link, path_arr.slice(), args.externalDataLoader).add();
+				}
+				if (entry.force_translucent) texture.force_translucent = true;
+				let shorthand_path = entry.path.replace(/^minecraft:/, '');
+				texture_paths[shorthand_path] = texture_ids[key] = texture_by_link[link] = texture;
+				new_textures.safePush(texture);
+			}
+			if (model.textures.particle) {
+				let entry = resolveTexture('particle');
+				let shorthand_path = entry.path.replace(/^minecraft:/, '');
+
+				if (texture_paths[shorthand_path]) {
+					texture_paths[shorthand_path].enableParticle()
+				} else {
+					let texture = new Texture({id: 'particle'}).fromJavaLink(entry.path, path_arr.slice(), args.externalDataLoader).enableParticle().add();
+					texture_paths[shorthand_path] = texture_ids.particle = texture;
 					new_textures.push(texture);
 				}
+				if (entry.force_translucent) texture_paths[shorthand_path].force_translucent = true;
 			}
 			//Get Rid Of ID overlapping
 			for (let i = previous_texture_length; i < Texture.all.length; i++) {
@@ -492,6 +650,15 @@ const codec = new Codec('java_block', {
 			model.elements.forEach((obj: ElementTemplate) => {
 				let base_cube = new Cube(obj);
 				if (obj.__comment) base_cube.name = obj.__comment
+
+				// Shade backwards compatibility
+				if (obj.shade == false && Format.java_cube_shade_direction_override) {
+					base_cube.shade_direction_override = 'up';
+				} else if (obj.shade_direction_override && !Format.java_cube_shade_direction_override) {
+					base_cube.shade = false;
+				}
+
+				// Rotation
 				if (typeof obj.rotation == 'object') {
 					if (obj.rotation.origin) {
 						base_cube.extend({origin: obj.rotation.origin});
@@ -679,9 +846,14 @@ const codec = new Codec('java_block', {
 
 			let layer0 = texture_ids[item_layers[0]];
 			if (settings.dialog_generated_item_model.value && !hasOwnElements()) {
+				let project = Project;
+				let icon: string | HTMLImageElement = 'wallpaper';
+				if (Texture.all[0]) {
+					icon = Interface.createElement('img', {src: Texture.all[0].img.src, style: 'image-rendering: crisp-edges;'}) as HTMLImageElement;
+				}
 				Blockbench.showMessageBox({
 					translateKey: 'generated_item_model',
-					icon: 'wallpaper',
+					icon,
 					width: 512,
 					commands: {
 						edit_texture: {
@@ -706,69 +878,13 @@ const codec = new Codec('java_block', {
 					if (result == 'edit_texture') {
 						layer0.openInImageEditor();
 					} else if (result == 'convert') {
-						confirmGeneratedItemConversion(placeholders);
+						project.whenNextOpen(() => {
+							confirmGeneratedItemConversion(placeholders);
+						});
 					}
 				})
 			}
 
-		} else if (!model.elements && model.parent) {
-			let can_open = isApp && !model.parent.replace(/\w+:/, '').startsWith('builtin');
-			Blockbench.showMessageBox({
-				translateKey: 'child_model_only',
-				icon: 'info',
-				message: tl('message.child_model_only.message', [model.parent]),
-				commands: can_open && {
-					open: 'message.child_model_only.open',
-					open_with_textures: {text: 'message.child_model_only.open_with_textures', condition: Texture.all.length > 0}
-				}
-			}, async result => {
-				if (typeof result == 'string') {
-					let parent = model.parent.replace(/\w+:/, '');
-					let path_arr = path.split(osfs);
-					let index = path_arr.length - path_arr.indexOf('models');
-					path_arr.splice(-index);
-					path_arr.push('models', ...parent.split('/'));
-					let parent_path = path_arr.join(osfs) + '.json';
-
-					function loadParentModel(file) {
-						loadModelFile(file, args);
-
-						if (result == 'open_with_textures') {
-							Texture.all.forEachReverse(tex => {
-								if (tex.error == 3 && tex.name.startsWith('#')) {
-									let loaded_tex = texture_ids[tex.name.replace(/#/, '')];
-									if (loaded_tex) {
-										tex.fromPath(loaded_tex.path, args.externalDataLoader);
-										tex.namespace = loaded_tex.namespace;
-									}
-								}
-							})
-						}
-					}
-
-					let loaded;
-					if (args.externalDataLoader) {
-						let external = args.externalDataLoader(parent_path.replaceAll("\\", "/"));
-						if (external) {
-							if (external instanceof Uint8Array) {
-								external = new TextDecoder().decode(external);
-							}
-							try {
-								loadParentModel({
-									name: PathModule.basename(parent_path),
-									path: parent_path,
-									content: external
-								});
-								loaded = true;
-							} catch {}
-						}
-					}
-
-					if (!loaded) {
-						Blockbench.read([parent_path], {}, files => loadParentModel(files[0]));
-					}
-				}
-			})
 		}
 		updateSelection()
 
@@ -798,6 +914,38 @@ const codec = new Codec('java_block', {
 			Undo.finishEdit('Add block model')
 		}
 		Validator.validate()
+
+		if (args.open_parent_after) {
+			let parent_path = getParentModelPath(model.parent, path, getResourcePackRoot(path));
+			let parent_args = {...args};
+			delete parent_args.open_parent_after;
+			delete parent_args.resolve_parent;
+			function loadParentModel(file) {
+				loadModelFile(file, parent_args);
+			}
+
+			let loaded;
+			if (args.externalDataLoader) {
+				let external = args.externalDataLoader(parent_path.replaceAll("\\", "/"));
+				if (external) {
+					if (external instanceof Uint8Array) {
+						external = new TextDecoder().decode(external);
+					}
+					try {
+						loadParentModel({
+							name: PathModule.basename(parent_path),
+							path: parent_path,
+							content: external
+						});
+						loaded = true;
+					} catch {}
+				}
+			}
+
+			if (!loaded) {
+				Blockbench.read([parent_path], {}, files => loadParentModel(files[0]));
+			}
+		}
 	},
 })
 
@@ -901,6 +1049,15 @@ Object.defineProperty(format, 'rotation_limit', {
 			return !VersionUtil.compare(Project.java_block_version, '>=', '1.21.11');
 		} catch (err) {
 			return true;
+		}
+	}
+})
+Object.defineProperty(format, 'java_cube_shade_direction_override', {
+	get() {
+		try {
+			return VersionUtil.compare(Project.java_block_version, '>=', '26.3');
+		} catch (err) {
+			return false;
 		}
 	}
 })

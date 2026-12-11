@@ -27,13 +27,7 @@ export function setupDragHandlers() {
 		'reference_image',
 		{extensions: ReferenceImage.supported_extensions, propagate: true, readtype: 'image', condition: () => Project && !Dialog.open},
 		function(files, event) {
-			files.map(file => {
-				return new ReferenceImage({
-					source: file.content,
-					name: file.name || 'Reference'
-				}).addAsReference(true);
-			}).last().select();
-			ReferenceImageMode.activate();
+			ReferenceImageMode.importReferences(files);
 		}
 	)
 	Blockbench.addDragHandler(
@@ -203,14 +197,7 @@ export async function loadImages(files, event) {
 			BarItems.move_layer_tool.select();
 			
 		} else if (method == 'reference_image') {
-			
-			files.map(file => {
-				return new ReferenceImage({
-					source: file.content,
-					name: file.name || 'Reference'
-				}).addAsReference(true);
-			}).last().select();
-			ReferenceImageMode.activate();
+			ReferenceImageMode.importReferences(files);
 			
 		} else if (method == 'edit') {
 			Codecs.image.load(files, files[0].path, [img.naturalWidth, img.naturalHeight]);
@@ -317,6 +304,62 @@ export function unsupportedFileFormatMessage(file_path) {
 }
 
 
+Blockbench.on('handle_url_parameters', async ({parameters}) => {
+	let model_id = parameters.m || parameters['shared-model'];
+	if (model_id) {
+		$.getJSON(`https://blckbn.ch/api/models/${model_id}`, (model) => {
+			Codecs.project.load(model, {path: '', name: ''});
+
+			if (!isApp && !Blockbench.isMobile) {
+				Blockbench.showToastNotification({
+					text: Project.name,
+					expire: 20_000,
+					buttons: [
+						{
+							text: 'message.shared_model.open_in_program',
+							close_on_click: true,
+							click() {
+								Blockbench.openLink(`blockbench://m=${model_id}`);
+							},
+						}
+					]
+				});
+			}
+
+		}).fail(() => {
+			Blockbench.showMessageBox({
+				title: 'message.invalid_link',
+				message: tl('message.invalid_link.message', ['`'+model_id+'`']),
+				icon: 'running_with_errors'
+			})
+		})
+	} else if (parameters.loadtype) {
+		let file = {
+			content: parameters.loaddata,
+			name: parameters.loadname || 'file',
+			path: parameters.loadname || 'file'
+		};
+		switch (parameters.loadtype) {
+			case 'minecraft_skin': {
+				let dialog = Formats.skin.setup_dialog;
+				dialog.show();
+				dialog.setFormValues({
+					texture: file
+				})
+				break;
+			}
+			case 'image': {
+				loadImages([file]);
+				break;
+			}
+			case 'json': {
+				loadModelFile(file);
+				break;
+			}
+		}
+	}
+});
+
 
 BARS.defineActions(function() {
 	//Import
@@ -399,7 +442,6 @@ BARS.defineActions(function() {
 				await saveTextures()
 				if (Format) {
 					if (Project.save_path) {
-						console.log('write1')
 						Codecs.project.write(Codecs.project.compile(), Project.save_path);
 					}
 					if (Project.export_path && export_codec?.compile) {

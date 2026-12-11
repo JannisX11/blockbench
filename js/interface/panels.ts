@@ -68,6 +68,8 @@ interface PanelOptions {
 }
 type PanelEvent = 'drag' | 'fold' | 'change_zindex' | 'move_to' | 'moved_to' | 'update'
 
+let panel_menu_anchor: HTMLElement = null;
+
 const DEFAULT_POSITION_DATA: PanelPositionData = {
 	slot: 'left_bar',
 	float_position: [0, 0],
@@ -237,7 +239,13 @@ export class Panel extends EventSystem {
 
 			let menu_button = Interface.createElement('div', {class: 'light_on_hover panel_menu_button'}, Blockbench.getIconNode('more_vert'))
 			this.handle.append(menu_button);
+			let menu_was_open = false;
+			menu_button.addEventListener('mousedown', () => {
+				menu_was_open = panel_menu_anchor == menu_button && open_menu == this.snap_menu;
+			})
 			menu_button.addEventListener('click', (e) => {
+				if (menu_was_open) return;
+				panel_menu_anchor = menu_button;
 				this.snap_menu.open(menu_button, this);
 			})
 
@@ -247,7 +255,8 @@ export class Panel extends EventSystem {
 				this.fold();
 			})
 
-			this.tab_bar.firstElementChild.addEventListener('dblclick', e => {
+			this.tab_bar.firstElementChild.addEventListener('click', (e: MouseEvent) => {
+				if (e.detail < 2 || e.detail % 2 || (e.target as HTMLElement).closest('.panel_menu_button')) return;
 				this.fold();
 			})
 
@@ -380,11 +389,13 @@ export class Panel extends EventSystem {
 
 						target_slot = 'left_bar';
 						for (let child of Interface.left_bar.childNodes) {
-							if (!child.clientHeight) continue;
+							if (child instanceof HTMLElement == false) continue;
+							let height = child.clientHeight;
+							if (!height) continue;
 							let y = $(child).offset()?.top;
 							if (!y) continue;
 							target_panel = Panels[child.getAttribute('panel_id')];
-							if (e2.clientY < (y + child.clientHeight / 2)) {
+							if (e2.clientY < (y + height / 2)) {
 								target_before = true;
 								break;
 							}
@@ -394,11 +405,13 @@ export class Panel extends EventSystem {
 						
 						target_slot = 'right_bar';
 						for (let child of Interface.right_bar.childNodes) {
-							if (!child.clientHeight) continue;
+							if (child instanceof HTMLElement == false) continue;
+							let height = child.clientHeight;
+							if (!height) continue;
 							let y = $(child).offset()?.top;
 							if (!y) continue;
 							target_panel = Panels[child.getAttribute('panel_id')];
-							if (e2.clientY < (y + child.clientHeight / 2)) {
+							if (e2.clientY < (y + height / 2)) {
 								target_before = true;
 								break;
 							}
@@ -422,6 +435,9 @@ export class Panel extends EventSystem {
 					this.dispatchEvent('drag', {event: e2, target_before, attach_to, target_panel, target_slot});
 				}
 				let stop = e2 => {
+					removeEventListeners(document, 'mousemove touchmove', drag);
+					removeEventListeners(document, 'mouseup touchend', stop);
+					if (!started) return;
 					convertTouchEvent(e2);
 					this.container.classList.remove('dragging');
 					Interface.center_screen.removeAttribute('snapside');
@@ -449,9 +465,6 @@ export class Panel extends EventSystem {
 					setTimeout(() => {
 						this.update();
 					}, 0);
-					
-					removeEventListeners(document, 'mousemove touchmove', drag);
-					removeEventListeners(document, 'mouseup touchend', stop);
 				}
 				addEventListeners(document, 'mousemove touchmove', drag);
 				addEventListeners(document, 'mouseup touchend', stop);
@@ -631,6 +644,10 @@ export class Panel extends EventSystem {
 		if (this.open_attached_panel != panel) {
 			this.open_attached_panel = panel;
 			this.update();
+			setTimeout(() => {
+				// Fixes #3813
+				this.update();
+			});
 		}
 		return this;
 	}
@@ -1215,9 +1232,9 @@ Panel.prototype.snap_menu = new Menu([
 
 export const Panels: Record<string, Panel> = {};
 Interface.Panels = Panels;
-Interface.panel_definers = []
-Interface.definePanels = function(callback) {
-	Interface.panel_definers.push(callback);
+const panel_definers = [];
+export function definePanels(callback: () => void) {
+	panel_definers.push(callback);
 };
 
 const StoredPanelData: Record<string, Record<string, PanelPositionData>> = {};
@@ -1234,7 +1251,7 @@ try {
 } catch (err) {}
 
 export function setupPanels() {
-	Interface.panel_definers.forEach((definer) => {
+	panel_definers.forEach((definer) => {
 		if (typeof definer === 'function') {
 			definer()
 		}
@@ -1304,8 +1321,8 @@ export function updateInterfacePanels() {
 	if (Preview.split_screen.enabled) {
 		Preview.split_screen.updateSize()
 	}
-	for (var key in Interface.Resizers) {
-		var resizer = Interface.Resizers[key]
+	for (let key in Interface.Resizers) {
+		let resizer = Interface.Resizers[key]
 		resizer.update()
 	}
 	updateSidebarOrder();
@@ -1313,7 +1330,7 @@ export function updateInterfacePanels() {
 }
 
 export function updateSidebarOrder() {
-	['left_bar', 'right_bar'].forEach(bar => {
+	['left_bar', 'right_bar'].forEach((bar: ('left_bar' | 'right_bar')) => {
 		let bar_node = document.querySelector(`.sidebar#${bar}`);
 		let current_panels = Array.from(bar_node.childNodes).map(panel_node => (panel_node as HTMLElement).getAttribute('panel_id')).filter(panel_id => {
 			return Panels[panel_id] && Condition(Panels[panel_id].condition) && !Panels[panel_id].attached_to;
@@ -1401,7 +1418,7 @@ export function setupMobilePanelSelector() {
 				openTouchKeyboardModifierMenu(this.$refs.mobile_keyboard_menu);
 			},
 			getMainColor() {
-				return ColorPanel.get();
+				return ColorPanel.panel.vue.main_color;
 			},
 			Condition,
 			getIconNode: Blockbench.getIconNode

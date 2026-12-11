@@ -4,6 +4,7 @@ declare class AnimationItem {
 	static all: BBAnimation[]
 	static selected: BBAnimation | null
 	getUndoCopy?(options?: any, save?: any): AnimationOptions
+	getShortName(): string
 }
 
 interface AnimationOptions {
@@ -105,6 +106,9 @@ declare class BBAnimation extends AnimationItem {
 	type: string
 	menu: Menu
 	file_menu: Menu
+
+	static all: BBAnimation[]
+	static selected: BBAnimation | null
 }
 interface MolangAutoCompletionItem {
 	text: string
@@ -126,7 +130,7 @@ declare namespace Animator {
 	function leave(): void
 	function showDefaultPose(no_matrix_update?: boolean): void
 	function resetParticles(): void
-	function showMotionTrail(target?: Group): void
+	function showMotionTrail(target?: Group, fast: boolean = false): void
 	/**
 	 * Updates the preview based on the current time
 	 */

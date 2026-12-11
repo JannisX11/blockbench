@@ -127,6 +127,7 @@ export class Menu implements Deletable {
 	onClose?(): void
 	node: HTMLUListElement
 	highlight_action?: MenuItem
+	anchor_tool?: HTMLElement
 
 	public type = 'menu'
 
@@ -171,6 +172,14 @@ export class Menu implements Deletable {
 		}
 	}
 	hover(node: HTMLElement, event?: Event, expand?: boolean): void {
+		if (event instanceof MouseEvent && event.type == "mouseenter") {
+			let delta = [event.clientX-mouse_pos.x, event.clientY-mouse_pos.y];
+			// Aiming towards submenu
+			// TODO: Respect which side the submenu is on
+			if (delta[0] > 3 && node.parentNode.querySelector('.parent.focused')) {
+				return;
+			}
+		}
 		if (node.classList.contains('focused') && !expand) {
 			if (node.classList.contains('hybrid_parent')) {
 				node.classList.remove('opened');
@@ -318,6 +327,9 @@ export class Menu implements Deletable {
 		}
 		document.body.append(this.node);
 
+		this.anchor_tool = position instanceof HTMLElement ? position.closest('.tool') : null;
+		this.anchor_tool?.classList.add('menu_open');
+
 		ctxmenu.replaceChildren();
 
 		function createChildList(object: MenuParentItem, node: HTMLElement, list: MenuItem[]): number
@@ -379,7 +391,7 @@ export class Menu implements Deletable {
 						description: item?.description,
 					})
 				})
-				search_button.onclick = (e) => {
+				search_button.onclick = (e: any) => {
 					input.value = '';
 					input.oninput(e);
 				}
@@ -740,6 +752,8 @@ export class Menu implements Deletable {
 	 * Closes the menu if it's open
 	 */
 	hide(): this {
+		this.anchor_tool?.classList.remove('menu_open');
+		this.anchor_tool = null;
 		if (this.onClose) this.onClose();
 		$(this.node).find('li.highlighted').removeClass('highlighted');
 		this.node.remove()

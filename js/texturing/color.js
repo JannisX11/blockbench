@@ -4,6 +4,7 @@ import { ipcRenderer } from "../native_apis";
 import { colorDistance } from "../util/util";
 import ColorPickerNormal from "./ColorPickerNormal.vue";
 import ColorPickerWheel from "./ColorPickerWheel.vue";
+import { definePanels } from "../interface/panels.ts";
 
 //
 StateMemory.init('color_palettes', 'array')
@@ -499,7 +500,7 @@ SharedActions.add('delete', {
 })
 
 
-Interface.definePanels(() => {
+definePanels(() => {
 	
 	// MARK: color panel
 	ColorPanel.panel = new Panel('color', {
@@ -582,18 +583,38 @@ Interface.definePanels(() => {
 							name: 'menu.color_picker.picker_type',
 							icon: 'palette',
 							children: [
-								{name: 'menu.color_picker.picker_type.square', icon: Settings.get('color_picker_style') == 'box' ? 'far.fa-dot-circle' : 'far.fa-circle', click: () => {
-									settings.color_picker_style.set('box');
-									Panels.color.onResize();
-								}},
-								{name: 'menu.color_picker.picker_type.wheel', icon: Settings.get('color_picker_style') == 'wheel' ? 'far.fa-dot-circle' : 'far.fa-circle', click: () => {
-									settings.color_picker_style.set('wheel');
-									Panels.color.onResize();
-								}},
-								{name: 'menu.color_picker.picker_type.normal', icon: Settings.get('color_picker_style') == 'normal' ? 'far.fa-dot-circle' : 'far.fa-circle', click: () => {
-									settings.color_picker_style.set('normal');
-									Panels.color.onResize();
-								}},
+								{
+									name: 'menu.color_picker.picker_type.square',
+									icon: Settings.get('color_picker_style') == 'box' ? 'far.fa-dot-circle' : 'far.fa-circle',
+									click: () => {
+										settings.color_picker_style.set('box');
+										Panels.color.onResize();
+									}
+								},
+								{
+									name: 'menu.color_picker.picker_type.wheel_static',
+									icon: Settings.get('color_picker_style') == 'wheel' ? 'far.fa-dot-circle' : 'far.fa-circle',
+									click: () => {
+										settings.color_picker_style.set('wheel');
+										Panels.color.onResize();
+									}
+								},
+								{
+									name: 'menu.color_picker.picker_type.wheel',
+									icon: Settings.get('color_picker_style') == 'wheel_rotate' ? 'far.fa-dot-circle' : 'far.fa-circle',
+									click: () => {
+										settings.color_picker_style.set('wheel_rotate');
+										Panels.color.onResize();
+									}
+								},
+								{
+									name: 'menu.color_picker.picker_type.normal',
+									icon: Settings.get('color_picker_style') == 'normal' ? 'far.fa-dot-circle' : 'far.fa-circle',
+									click: () => {
+										settings.color_picker_style.set('normal');
+										Panels.color.onResize();
+									}
+								},
 							]
 						},
 						{
@@ -733,7 +754,8 @@ Interface.definePanels(() => {
 						<div v-show="picker_type == 'box'" ref="square_picker" :style="{maxWidth: width + 'px', '--height': picker_height + 'px'}">
 							<input id="main_colorpicker">
 						</div>
-						<color-picker-wheel v-if="picker_type == 'wheel' && width" :hsv="hsv" @input="changeHsv" :width="width" :height="width"></color-picker-wheel>
+						<color-picker-wheel v-if="picker_type == 'wheel' && width" :rotate="false" :hsv="hsv" @input="changeHsv" :width="width" :height="width"></color-picker-wheel>
+						<color-picker-wheel v-if="picker_type == 'wheel_rotate' && width" :rotate="true" :hsv="hsv" @input="changeHsv" :width="width" :height="width"></color-picker-wheel>
 						<color-picker-normal v-if="picker_type == 'normal' && width" :value="selected_color" @input="changeColor" :width="width" :height="width"></color-picker-normal>
 						<div class="toolbar_wrapper color_picker" toolbar="color_picker"></div>
 					</div>
@@ -851,6 +873,9 @@ Interface.definePanels(() => {
 				openContextMenu(event) {
 					Panels.palette.menu.open(event);
 				},
+				openColorContextMenu(event, color) {
+					color_menu.open(event, color);
+				},
 				tl
 			},
 			computed: {
@@ -865,7 +890,7 @@ Interface.definePanels(() => {
 						:title="color" :key="color"
 						:class="{selected: color == main_color, secondary: color == second_color, contrast: isDarkColor(color)}"
 						@click="setColor(color)"
-						@contextmenu.stop="setColor(color, true)"
+						@contextmenu.stop="openColorContextMenu($event, color)"
 					>
 						<div class="color_inner" :style="{'background-color': color}"></div>
 					</li>
@@ -887,8 +912,32 @@ Interface.definePanels(() => {
 			'sort_palette',
 			'save_palette',
 			'load_palette',
-		])
-	})
+		]),
+	});
+	
+	const color_menu = new Menu([
+		new MenuSeparator('use'),
+		{
+			id: 'select',
+			name: 'menu.palette.select_color',
+			icon: 'filter_1',
+			click(color, event) {
+				console.log({event, color});
+				ColorPanel.set(color);
+			}
+		},
+		{
+			id: 'select',
+			name: 'menu.palette.select_color_secondary',
+			icon: 'filter_2',
+			click(color, event) {
+				ColorPanel.set(color, true);
+			}
+		},
+		// TODO: Copy
+		new MenuSeparator('manage'),
+		'delete',
+	])
 
 	if (isApp) {
 		ipcRenderer.on('set-main-color', (event, arg) => {

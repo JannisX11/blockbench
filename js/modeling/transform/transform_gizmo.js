@@ -1224,6 +1224,7 @@ import { TransformerModule } from "./transform_modules";
 					Transformer.update();
 				} else {
 					this.visible = false;
+					this.axis = this.hoverAxis = null;
 				}
 			}
 			this.cancelMovement = function(event, keep_changes = false) {
@@ -1479,7 +1480,7 @@ import { TransformerModule } from "./transform_modules";
 				}
 				_dragging = false;
 
-				if ( 'TouchEvent' in window && event instanceof TouchEvent ) {
+				if (isTouchEvent(event)) {
 					// Force "rollover"
 					scope.axis = null;
 					scope.update();

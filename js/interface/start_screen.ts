@@ -4,6 +4,7 @@ import { documentReady } from "../misc";
 import { app, fs } from "../native_apis";
 import { pureMarked } from "../util/util";
 import VersionUtil from '../util/version_util';
+import { ExperimentalSettings } from "./experimental_settings";
 
 export const StartScreen = {
 	loaders: {},
@@ -224,7 +225,7 @@ onVueSetup(async function() {
 			loaders: ModelLoader.loaders,
 			selected_format_id: '',
 			viewed_format: null,
-			recent: isApp ? recent_projects : [],
+			recent: isApp ? recent_projects : [] as RecentProjectData[],
 			list_type: StateMemory.start_screen_list_type || 'grid',
 			redact_names: settings.streamer_mode.value,
 			redacted: tl('generic.redacted'),
@@ -237,19 +238,19 @@ onVueSetup(async function() {
 			slideshow: [
 				{
 					source: "./assets/splash_art/1.webp",
-					description: "Splash Art 1st Place by [AnzSama](https://contests.blockbench.net/artists/726636243785613372) & [C-on](https://contests.blockbench.net/artists/768854550744137800)",
+					description: "Splash Art 1st Place by [Wanwin](https://contests.blockbench.net/artists/402502582360080384) & [Flok](https://contests.blockbench.net/artists/445419542664183808)",
 				},
 				{
 					source: "./assets/splash_art/2.webp",
-					description: "Splash Art 2nd Place by [Wanwin](https://contests.blockbench.net/artists/402502582360080384) & [Flok](https://contests.blockbench.net/artists/445419542664183808)",
+					description: "Splash Art 2nd Place by [AnzSama](https://contests.blockbench.net/artists/726636243785613372) & [m0NESY](https://contests.blockbench.net/artists/768854550744137800)",
 				},
 				{
 					source: "./assets/splash_art/3.webp",
-					description: "Splash Art 3rd Place by [eag](https://contests.blockbench.net/artists/662458608281190410)",
+					description: "Splash Art 3rd Place by [Coco](https://contests.blockbench.net/artists/1008248909631598662) & [土豆废弃物](https://contests.blockbench.net/artists/1502148250281578516)",
 				},
 				{
 					source: "./assets/splash_art/4.webp",
-					description: "Splash Art 4th Place by [ultramarine digital art](https://contests.blockbench.net/artists/646162973060235277)",
+					description: "Splash Art 4th Place by [Conczin](https://contests.blockbench.net/artists/200587604582727682)",
 				}
 			],
 			show_splash_screen: (Blockbench.hasFlag('after_update') || settings.always_show_splash_art.value),
@@ -280,14 +281,18 @@ onVueSetup(async function() {
 				})
 			},
 			updateThumbnails(model_paths?: string[]) {
-				this.recent.forEach(project => {
+				if (!isApp) return;
+				let thumbnail_dir = PathModule.join(app.getPath('userData'), 'thumbnails');
+				let thumbnail_dir_files = fs.readdirSync(thumbnail_dir);
+				this.recent.forEach((project: RecentProjectData) => {
 					if (model_paths && !model_paths.includes(project.path)) return;
 					let hash = project.path.hashCode().toString().replace(/^-/, '0');
-					let path = PathModule.join(app.getPath('userData'), 'thumbnails', `${hash}.png`);
-					if (!fs.existsSync(path)) {
-						delete this.thumbnails[project.path];
-					} else {
+					let file_name = `${hash}.png`;
+					if (thumbnail_dir_files.includes(file_name)) {
+						let path = PathModule.join(thumbnail_dir, file_name);
 						this.thumbnails[project.path] = path + '?' + Math.round(Math.random()*255);
+					} else {
+						delete this.thumbnails[project.path];
 					}
 				})
 				this.$forceUpdate();
@@ -437,7 +442,7 @@ onVueSetup(async function() {
 					start_screen_element.style.setProperty('--start-screen-width', value + 'px');
 				},
 				reset() {
-					Interface.data.start_screen_width = Interface.default_data.start_screen_width;
+					this.set(Interface.default_data.start_screen_width, 0);
 				},
 				position() {
 					let rect = document.querySelector('#start_screen > content').getBoundingClientRect();
@@ -579,7 +584,7 @@ onVueSetup(async function() {
 									@click="openProject(project, $event)"
 									@contextmenu="recentProjectContextMenu(project, $event)"
 								>
-									<img class="thumbnail_image" v-if="thumbnails[project.path]" :src="thumbnails[project.path]" />
+									<img class="thumbnail_image" v-if="thumbnails[project.path]" :src="thumbnails[project.path]" loading="lazy" />
 									<span class="recent_project_name">{{ redact_names ? redacted : project.name }}</span>
 									<span class="icon_wrapper" v-html="getIconNode(project.icon).outerHTML"></span>
 									<div class="recent_favorite_button" :class="{favorite_enabled: project.favorite}" @click.stop="toggleProjectFavorite(project)" title="${tl('mode.start.recent.favorite')}">
@@ -607,10 +612,22 @@ onVueSetup(async function() {
 });
 
 
-
-/*$.getJSON('./content/news.json').then(data => {
-	addStartScreenSection('new_version', data.new_version)
-})*/
+if (isApp && location.href.endsWith('/blockbench/index.html')) {
+	ExperimentalSettings.add(
+		'always_show_update_screen',
+		{type: 'checkbox', label: 'Always Show Update Screen', value: false}
+	);
+	if (ExperimentalSettings.get('always_show_update_screen')) {
+		$.getJSON('./content/news.json').then(data => {
+			for (let feature of data.new_version.features) {
+				if (feature.image) {
+					feature.image = feature.image.replace('https://web.blockbench.net', '.');
+				}
+			}
+			addStartScreenSection('new_version', data.new_version)
+		})
+	}
+}
 
 var news_call = $.ajax({
 	cache: false,

@@ -42,7 +42,7 @@ export class ModelProject {
 	 */
 	export_path: string
 	added_models: number
-	BedrockEntityManager?: {}
+	BedrockEntityManager?: any
 	format: ModelFormat
 	mode: string
 	view_mode: string
@@ -307,7 +307,7 @@ export class ModelProject {
 		Blockbench.Project = this;
 		this.selected = true;
 		this.format.select();
-		(BarItems.view_mode as BarSelect).set(this.view_mode);
+		BarItems.view_mode.set(this.view_mode);
 
 		// Setup Data
 		OutlinerNode.uuids = {};
@@ -612,12 +612,13 @@ new Property(ModelProject, 'string', 'modded_entity_version', {
 });
 new Property(ModelProject, 'string', 'java_block_version', {
 	label: 'dialog.project.java_block_version',
-	default: () => settings.default_java_block_version.value == 'latest' ? '1.21.11' : settings.default_java_block_version.value,
+	default: () => settings.default_java_block_version.value == 'latest' ? '26.3' : settings.default_java_block_version.value,
 	condition: {formats: ['java_block']},
 	options: {
 		'1.9.0': '1.9 - 1.21.5',
 		'1.21.6': '1.21.6 - 1.21.10',
-		'1.21.11': '1.21.11+',
+		'1.21.11': '1.21.11 - 26.2',
+		'26.3': '26.3+',
 	}
 });
 new Property(ModelProject, 'string', 'credit', {
@@ -917,6 +918,9 @@ onVueSetup(() => {
 			Interface.tab_bar.$data.new_tab.selected = true;
 			setProjectTitle(ModelProject.all.length ? tl('projects.new_tab') : null);
 			updateInterface();
+			Vue.nextTick(() => {
+				Interface.Resizers.start_screen_width.update();
+			});
 		},
 		openSettings() {}
 	}
@@ -978,6 +982,8 @@ onVueSetup(() => {
 
 				let tab_node = e1.target;
 				if (!tab_node.classList.contains('project_tab') || ModelProject.all.indexOf(tab) < 0) return;
+
+				getFocusedTextInput()?.blur();
 
 				tab.select();
 
@@ -1054,7 +1060,7 @@ onVueSetup(() => {
 						project.detached_uuid = Project.uuid;
 						project.detached_window_id = currentwindow.id;
 						ipcRenderer.send('dragging-tab', false);
-						ipcRenderer.send('new-window', JSON.stringify(project), JSON.stringify({
+						ipcRenderer.send('new-window', JSON.stringify({project}), JSON.stringify({
 							offset: [
 								pos[0] + e2.clientX,
 								pos[1] + e2.clientY,
@@ -1267,6 +1273,7 @@ BARS.defineActions(function() {
 					Blockbench.dispatchEvent('update_project_settings', formResult);
 
 					BARS.updateConditions()
+					updateSelection()
 					if (Project.EditSession) {
 						let metadata = {
 							texture_width: Project.texture_width,

@@ -1,3 +1,4 @@
+import { definePanels } from "../interface/panels";
 import { markerColors } from "../marker_colors";
 import { dragHelper } from "../util/drag_helper";
 
@@ -479,9 +480,9 @@ export const Timeline = {
 		//Enter Time
 		let timestamp = Panels.timeline.node.querySelector('#timeline_timestamp');
 		addEventListeners(timestamp, 'click', e => {
-			if ($('#timeline_timestamp').attr('contenteditable') == 'true') return;
+			if ($('#timeline_timestamp').attr('contenteditable') == 'plaintext-only') return;
 
-			$('#timeline_timestamp').attr('contenteditable', true).focus().select()
+			$('#timeline_timestamp').attr('contenteditable', 'plaintext-only').focus().select()
 			var times = $('#timeline_timestamp').text().split(':')
 			while (times.length < 3) {
 				times.push('00')
@@ -535,9 +536,9 @@ export const Timeline = {
 		//Enter Frame
 		let framenumber = Panels.timeline.node.querySelector('#timeline_framenumber');
 		framenumber.addEventListener('click', e => {
-			if ($('#timeline_framenumber').attr('contenteditable') == 'true') return;
+			if ($('#timeline_framenumber').attr('contenteditable') == 'plaintext-only') return;
 
-			$('#timeline_framenumber').attr('contenteditable', true).trigger('focus');
+			$('#timeline_framenumber').attr('contenteditable', 'plaintext-only').trigger('focus');
 			document.execCommand('selectAll');
 		})
 		addEventListeners(framenumber, 'focusout keydown', e => {
@@ -650,36 +651,39 @@ export const Timeline = {
 	loop() {
 		if (!Animation.selected) return;
 
-		let max_length = Animation.selected.length || 1e3;
+		const animation = Animation.selected;
+		let max_length = animation.length || 1e3;
 		let max_time = Timeline.custom_range[1] || max_length;
 		let new_time;
-		if (Animation.selected && Animation.selected.anim_time_update) {
-			new_time = Animator.MolangParser.parse(Animation.selected.anim_time_update);
+		if (animation && animation.anim_time_update && settings.preview_anim_time_update.value) {
+			new_time = Animator.MolangParser.parse(animation.anim_time_update);
 		}
 		if (new_time == undefined || new_time <= Timeline.time) {
 			new_time = Animator.MolangParser.parse('query.anim_time + query.delta_time')
 		}
 		let time = Timeline.time + (new_time - Timeline.time) * (Timeline.playback_speed/100)
-		if (Animation.selected.loop == 'hold') {
+		if (animation.loop == 'hold') {
 			time = Math.clamp(time, Timeline.custom_range[0], max_time);
 		}
 		Timeline.last_frame_timecode = performance.now();
 
 		if (time < max_time) {
 			Timeline.setTime(time);
+			Animator.preview(true);
 		} else {
-			if (Animation.selected.loop == 'loop' || BarItems.looped_animation_playback.value) {
+			if (animation.loop == 'loop' || BarItems.looped_animation_playback.value) {
 				Timeline.setTime(Timeline.custom_range[0]);
-			} else if (Animation.selected.loop == 'once') {
+				Animator.preview(true);
+			} else if (animation.loop == 'once') {
 				Timeline.setTime(Timeline.custom_range[0]);
-				Animator.preview()
-				Timeline.pause()
-			} else if (Animation.selected.loop == 'hold') {
+				Animator.preview(false);
+				Timeline.pause();
+			} else if (animation.loop == 'hold') {
 				Timeline.setTime(max_time);
-				Timeline.pause()
+				Animator.preview(false);
+				Timeline.pause();
 			}
 		}
-		Animator.preview(true);
 	},
 	pause() {
 		Animator.preview();
@@ -786,7 +790,7 @@ StateMemory.init("timeline_channels", "object", {
 	hide_empty: false,
 });
 
-Interface.definePanels(() => {
+definePanels(() => {
 	function eventTargetToAnimator(target) {
 		let target_node = target;
 		let i = 0;

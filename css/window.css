@@ -100,6 +100,7 @@
 
 		--color-solid: #c1c1c1;
 		--color-outline: var(--color-accent);
+		--color-constant-outline: #000;
 		--color-gizmohover: var(--color-outline);
 		--color-ground: var(--color-back);
 		--color-brush-outline: #ffffff;
@@ -342,6 +343,9 @@
 		width: 100%;
 		padding: 0 12px;
 		cursor: inherit;
+		display: flex;
+		align-items: center;
+		gap: 5px;
 	}
 	#web_download_button a > i {
 		vertical-align: top;
@@ -883,14 +887,16 @@
 		position: relative;
 		display: flex;
 		align-items: center;
-		background-color: var(--color-accent);
-		color: var(--color-accent_text);
-		min-height: 34px;
-		margin: 4px;
+		background-color: var(--color-ui);
+		min-height: 43px;
+		width: 680px;
+		max-width: calc(100% - 8px);
+		margin: 4px auto;
 		gap: 4px;
-		padding: 5px 5px 5px 10px;
-		box-shadow: 0.4px 0.4px 4px rgba(0, 0, 0, 0.7);
+		padding: 5px 8px;
+		box-shadow: 0.4px 0.4px 4px rgba(0, 0, 0, 0.5);
 		border-radius: 6px;
+		border-left: 10px solid var(--color-accent);
 	}
 	.toast_notification > span {
 		flex-grow: 1;
@@ -1079,6 +1085,7 @@
 		left: 0;
 		pointer-events: none;
 		border-radius: 7px;
+		z-index: 1;
 	}
 	.reference_image[reference_layer=viewport] {
 		z-index: 2;
@@ -1225,6 +1232,7 @@
 	}
 	#preview > .reference_image_toolbar {
 		margin-bottom: 5px;
+		z-index: 12;
 	}
 
 	.reference_image_import_preview {
@@ -1239,7 +1247,7 @@
 		width: 50%;
 		box-shadow: 1px 1px 10px rgba(0, 0, 0, 0.3);
 	}
-	.reference_image_import_preview.billboard {
+	.reference_image_import_preview.plane {
 		transform: rotate3d(-1, 0.4, -0.12, 36deg);
 	}
 

@@ -8,12 +8,7 @@ import { getStringWidth, pathToExtension, pureMarked } from "../util/util"
 import { Interface } from "./interface"
 
 type ReadType = Filesystem.ReadType;
-interface FileResult {
-	name: string
-	path: string
-	content: string | ArrayBuffer
-	no_file?: boolean
-}
+
 export enum FormInputType {
 	Text = 'text',
 	Password = 'password',
@@ -156,7 +151,7 @@ export interface FormElementOptions {
 	 * Runs when any of the buttons is pressed
 	 * @param button_index Index of the clicked button in the buttons list
 	 */
-	click?: (button_index: number) => void
+	click?: (button_index: number, event: PointerEvent) => void
 
 	readtype?: ReadType | ((file: string) => ReadType)
 	resource_id?: string
@@ -568,7 +563,7 @@ FormElement.types.text = class FormElementText extends FormElement {
 				node.value = value;
 				list.append(node);
 			}
-			bar.append(list[0]);
+			bar.append(list);
 		}
 		if (this.options.type == 'password') {
 
@@ -690,7 +685,7 @@ FormElement.types.outliner_node = class FormElementOutlinerNode extends FormElem
 	build(bar: HTMLDivElement) {
 		super.build(bar);
 		let scope = this;
-		this.select_input = new Interface.CustomElements.SelectInput(this.id, {
+		this.select_input = new Interface.CustomElements.SelectInput<any>(this.id, {
 			get options() {
 				let nodes = scope.options.getOutlinerNodes();
 				let options = {};
@@ -706,7 +701,7 @@ FormElement.types.outliner_node = class FormElementOutlinerNode extends FormElem
 				return options;
 			},
 			display_icon: true,
-			value: this.options.value || this.options.default,
+			default: this.options.value || this.options.default,
 			onInput() {
 				scope.change();
 			}
@@ -915,8 +910,8 @@ FormElement.types.buttons = class FormElementButtons extends FormElement {
 		this.options.buttons.forEach((button_text, index) => {
 			let button = document.createElement('button');
 			button.innerText = tl(button_text);
-			button.addEventListener('click', e => {
-				this.options.click(index);
+			button.addEventListener('click', (e: PointerEvent) => {
+				this.options.click(index, e);
 			})
 			list.append(button);
 		})
@@ -1183,7 +1178,7 @@ class FormElementFile extends FormElement {
 					Blockbench.showQuickMessage('message.unsupported_file_extension.title');
 					return;
 				}
-				Filesystem.read([paths[index]], {readtype: this.options.readtype}, fileCB);
+				Filesystem.read([paths[index]] as typeof paths, {readtype: this.options.readtype}, fileCB);
 			})
 		}
 

@@ -1,7 +1,9 @@
 import { PointerTarget } from "../interface/pointer_target";
 import { clipboard, nativeImage } from "../native_apis";
 import { RenderTargetSnapshot } from "../preview/render_target";
+import { hslToRgb, rgbToHsl } from "../util/color";
 import { Dynamic2DMap } from "../util/dynamic_2d_map";
+import { getFaceKeyFromIndex } from "../util/util";
 
 StateMemory.init('brush_presets', 'array')
 
@@ -79,37 +81,43 @@ export const Painter = {
 		}
 		return input_texture;
 	},
+	attemptReferenceImageColorPick(event) {
+		let projections = {};
+		let references = ReferenceImage.active.filter(reference => {
+			let result = reference.projectMouseCursor(event.clientX, event.clientY);
+			if (result) {
+				projections[reference.uuid] = result;
+				return true;
+			}
+		});
+		if (references.length > 1) {
+			let z_indices = {background: 1, viewport: 2, blueprint: 0, float: 4};
+			references.sort((a, b) => z_indices[a.layer] - z_indices[b.layer]);
+		}
+
+		if (references.length) {
+			let projection = projections[references.last().uuid];
+			var ctx = Painter.getCanvas(references.last().img).getContext('2d');
+			let color = Painter.getPixelColor(ctx, projection[0], projection[1]);
+			if (settings.pick_color_opacity.value) {
+				let opacity = Math.floor(color.getAlpha() * (settings.opacity_range.value == '255' ? 256 : 100.4));
+				for (let id in BarItems) {
+					let tool = BarItems[id];
+					if (tool.tool_settings && tool.tool_settings.brush_opacity >= 0) {
+						tool.tool_settings.brush_opacity = opacity;
+					}
+				}
+				BarItems.slider_brush_opacity.update();
+			}
+			ColorPanel.set(color, event.button == 2);
+			return true;
+		}
+		return false;
+	},
 	startPaintToolCanvas(data, e) {
 		if (!data.intersects && Toolbox.selected.id == 'color_picker') {
-			let projections = {};
-			let references = ReferenceImage.active.filter(reference => {
-				let result = reference.projectMouseCursor(e.clientX, e.clientY);
-				if (result) {
-					projections[reference.uuid] = result;
-					return true;
-				}
-			});
-			if (references.length > 1) {
-				let z_indices = {background: 1, viewport: 2, blueprint: 0, float: 4};
-				references.sort((a, b) => z_indices[a.layer] - z_indices[b.layer]);
-			}
-
-			if (references.length) {
-				let projection = projections[references.last().uuid];
-				var ctx = Painter.getCanvas(references.last().img).getContext('2d');
-				let color = Painter.getPixelColor(ctx, projection[0], projection[1]);
-				if (settings.pick_color_opacity.value) {
-					let opacity = Math.floor(color.getAlpha() * (settings.opacity_range.value == '255' ? 256 : 100.4));
-					for (let id in BarItems) {
-						let tool = BarItems[id];
-						if (tool.tool_settings && tool.tool_settings.brush_opacity >= 0) {
-							tool.tool_settings.brush_opacity = opacity;
-						}
-					}
-					BarItems.slider_brush_opacity.update();
-				}
-				ColorPanel.set(color, e.button == 2);
-			}
+			let picked = Painter.attemptReferenceImageColorPick(e);
+			if (picked) return;
 		}
 		if (!data.intersects || (data.element.locked && !Toolbox.selected.click_locked_elements)) return;
 		var texture = Painter.getTextureToEdit(data.element.faces[data.face].getTexture())
@@ -188,6 +196,12 @@ export const Painter = {
 		if (!Painter.current.uv_islands) Painter.current.uv_islands = {};
 		if (!Painter.current.uv_islands[fkey]) {
 			Painter.current.uv_islands[fkey] = face.getUVIsland(48);
+			if (BarItems.brush_lock_mode.value == 'selected_faces') {
+				let selected_faces = UVEditor.getSelectedFaces(face.element);
+				Painter.current.uv_islands[fkey] = Painter.current.uv_islands[fkey].filter(fkey => {
+					return selected_faces.includes(fkey);
+				})
+			}
 		}
 		return Painter.current.uv_islands[fkey];
 	},
@@ -243,6 +257,7 @@ export const Painter = {
 			let {canvas} = texture.getActiveCanvas();
 			Painter.current.clear.width = canvas.width;
 			Painter.current.clear.height = canvas.height;
+			Painter.current.clear_offset = [0, 0];
 			Painter.current.clear.getContext('2d').drawImage(canvas, 0, 0);
 
 		} else {
@@ -424,6 +439,10 @@ export const Painter = {
 	useBrushlike(texture, x, y, event, uvTag, no_update, is_opposite) {
 		let use_screen_projection = Painter.current.use_screen_projection;
 		if (Painter.currentPixel[0] === x && Painter.currentPixel[1] === y && !use_screen_projection) return;
+		if (BarItems.brush_lock_mode.value == 'selected_faces' && Painter.current.element) {
+			let selected_faces = UVEditor.getSelectedFaces(Painter.current.element);
+			if (selected_faces && !selected_faces.includes(Painter.current.face)) return;
+		}
 		Painter.currentPixel = [x, y];
 		Painter.brushChanges = true;
 		if (!is_opposite) {
@@ -454,6 +473,15 @@ export const Painter = {
 			Painter.useBrush(texture, ctx, x, y, event);
 
 		} else {
+			// Expand before using fill tool
+			if (Toolbox.selected.id === 'fill_tool') {
+				let layer = texture.getActiveLayer();
+				let fill_mode = BarItems.fill_mode.get()
+				if (layer && !Painter.erase_mode && !(fill_mode === 'color' || fill_mode === 'color_connected')) {
+					layer.expandTo([0, 0], [texture.width, texture.height])
+				}
+			}
+
 			ctx.beginPath();
 			let rect = Painter.editing_area || Painter.setupRectFromFace(uvTag, texture);
 			var [w, h] = [rect[2] - rect[0], rect[3] - rect[1]]
@@ -583,6 +611,26 @@ export const Painter = {
 		let {element, offset} = Painter.current;
 		let {rect, uvFactorX, uvFactorY, w, h} = area;
 
+		// UV panel doesn't set element
+		// Look up element from click position
+		if (!element && UVEditor) {
+			let hit = UVEditor.findFaceAtUV(texture, x, y, uvFactorX, uvFactorY);
+			if (hit) {
+				if (fill_mode === 'face' || fill_mode === 'element') {
+					Painter.current.element = hit.element;
+					Painter.current.face = hit.faceKey;
+					element = hit.element;
+				}
+				// TODO: Figure out a way to expose this behavior via setting or tool options
+				/*if (fill_mode === 'color' || fill_mode === 'color_connected') {
+					let r = hit.region;
+					rect = [r.minX, r.minY, r.maxX, r.maxY];
+					w = r.maxX - r.minX;
+					h = r.maxY - r.minY;
+				}*/
+			}
+		}
+
 		if (Painter.erase_mode && (fill_mode === 'element' || fill_mode === 'face')) {
 			ctx.globalAlpha = b_opacity;
 			ctx.fillStyle = 'white';
@@ -604,10 +652,10 @@ export const Painter = {
 					if (fill_mode === 'face' && fkey !== Painter.current.face) continue;
 					if (Painter.getTextureToEdit(face.getTexture()) === texture) {
 						var face_rect = getRectangle(
-							face.uv[0] * uvFactorX,
-							face.uv[1] * uvFactorY,
-							face.uv[2] * uvFactorX,
-							face.uv[3] * uvFactorY
+							Math.roundTo(face.uv[0] * uvFactorX, 2),
+							Math.roundTo(face.uv[1] * uvFactorY, 2),
+							Math.roundTo(face.uv[2] * uvFactorX, 2),
+							Math.roundTo(face.uv[3] * uvFactorY, 2)
 						)
 						let animation_offset = texture.currentFrame * texture.display_height;
 						ctx.rect(
@@ -732,9 +780,9 @@ export const Painter = {
 			let local_y = rect[1];
 			let scan_x = rect[0];
 			let scan_y = rect[1];
-			if (Painter.current.texture && Painter.current.texture.selected_layer) {
-				local_x -= Painter.current.texture.selected_layer.offset[0];
-				local_y -= Painter.current.texture.selected_layer.offset[1];
+			if (Painter.current.texture && Painter.current.texture.getActiveLayer()) {
+				local_x -= Painter.current.texture.getActiveLayer().offset[0];
+				local_y -= Painter.current.texture.getActiveLayer().offset[1];
 			}
 			if (local_x < 0) { scan_x -= local_x; local_x = 0; }
 			if (local_y < 0) { scan_y -= local_y; local_y = 0; }
@@ -1152,19 +1200,22 @@ export const Painter = {
 	},
 	useShapeTool(texture, x, y, event, uvTag) {
 		Painter.brushChanges = true;
+		var width = BarItems.slider_brush_size.get();
+		let shape = BarItems.draw_shape_type.get();
+		let color = tinycolor(ColorPanel.get(Keybinds.extra.paint_secondary_color.keybind.isTriggered(event))).toRgb();
+		let b_opacity = BarItems.slider_brush_opacity.get()/(settings.opacity_range.value == '255' ? 255 : 100);
+		let hollow = shape.substr(-1) == 'h';
+		let blend_mode = BarItems.blend_mode.value;
+		shape = shape.replace(/_h$/, '');
 
 		texture.edit(function(canvas) {
 			let {ctx, offset} = Painter.current;
+			let layer = texture.getActiveLayer();
+			if (layer) {
+				layer.expandTo([x+width, y+width], [x-width, y-width])
+			}
 			ctx.clearRect(0, 0, canvas.width, canvas.height);
-			ctx.drawImage(Painter.current.clear, 0, 0)
-
-			let color = tinycolor(ColorPanel.get(Keybinds.extra.paint_secondary_color.keybind.isTriggered(event))).toRgb();
-			let b_opacity = BarItems.slider_brush_opacity.get()/(settings.opacity_range.value == '255' ? 255 : 100);
-			var width = BarItems.slider_brush_size.get();
-			let shape = BarItems.draw_shape_type.get();
-			let hollow = shape.substr(-1) == 'h';
-			let blend_mode = BarItems.blend_mode.value;
-			shape = shape.replace(/_h$/, '');
+			ctx.drawImage(Painter.current.clear, ...Painter.current.clear_offset)
 
 			function drawShape(start_x, start_y, x, y, uvTag) {
 
@@ -1293,6 +1344,9 @@ export const Painter = {
 							}
 						}
 					})
+					if (layer) {
+						layer.expandTo([start_x + Math.abs(diff_x) + width, start_y + Math.abs(diff_y) + width]);
+					}
 				}
 
 				if (shape === 'ellipse') {
@@ -1325,7 +1379,7 @@ export const Painter = {
 			ctx.globalAlpha = 1.0;
 			ctx.globalCompositeOperation = 'source-over';
 
-		}, {no_undo: true, use_cache: true});
+		}, {no_undo: true, use_cache: false});
 	},
 	useGradientTool(texture, x, y, event, uvTag) {
 		Painter.brushChanges = true;
@@ -1334,9 +1388,14 @@ export const Painter = {
 			let b_opacity = BarItems.slider_brush_opacity.get()/(settings.opacity_range.value == '255' ? 255 : 100);
 			let {ctx, offset} = Painter.current;
 			ctx.clearRect(0, 0, canvas.width, canvas.height);
-			ctx.drawImage(Painter.current.clear, 0, 0)
+			ctx.drawImage(Painter.current.clear, ...Painter.current.clear_offset)
 			if (Painter.lock_alpha) {
 				ctx.globalCompositeOperation = 'source-atop';
+			}
+			let layer = texture.getActiveLayer();
+			if (layer) {
+				let initial_offset = offset.slice();
+				layer.expandTo([0, 0], [texture.width, texture.height]);
 			}
 
 			function drawGradient(start_x, start_y, x, y, uvTag) {
@@ -1430,11 +1489,11 @@ export const Painter = {
 
 		let color;
 		// Pick layer color
-		if (settings.pick_combined_color.value == false && texture.selected_layer) {
+		if (settings.pick_combined_color.value == false && texture.getActiveLayer()) {
 			color = Painter.getPixelColor(
 				texture.getActiveCanvas().ctx,
-				x - texture.selected_layer.offset[0],
-				y - texture.selected_layer.offset[1]
+				x - texture.getActiveLayer().offset[0],
+				y - texture.getActiveLayer().offset[1]
 			);
 		}
 		// Pick combined color
@@ -1489,10 +1548,20 @@ export const Painter = {
 		let mix = {};
 		mix.a = Math.clamp(1 - (1 - added.a) * (1 - base.a), 0, 1); // alpha
 
-		let luminance;
 		if (blend_mode == 'color') {
-			luminance = (base.r * 0.2126 + base.g * 0.7152 + base.b * 0.0722) / 255;
+			// extract H & S from the added color, but L from the base color
+			let base_hsl = rgbToHsl(base);
+			let added_hsl = rgbToHsl(added);
+			let blended = hslToRgb({h: added_hsl.h, s: added_hsl.s * base_hsl.s, l: base_hsl.l});
+
+			let alpha = added.a;
+			mix.r = Math.clamp(blended.r * alpha + base.r * (1 - alpha), 0, 255);
+			mix.g = Math.clamp(blended.g * alpha + base.g * (1 - alpha), 0, 255);
+			mix.b = Math.clamp(blended.b * alpha + base.b * (1 - alpha), 0, 255);
 			mix.a = base.a;
+
+			added.a = original_a
+			return mix;
 		}
 
 		['r', 'g', 'b'].forEach(ch => {
@@ -1503,10 +1572,6 @@ export const Painter = {
 			switch (blend_mode) {
 				case 'behind':
 				mix[ch] = (normal_base * base.a / mix.a)  +  (normal_added * added.a * (1 - base.a) / mix.a);
-				break;
-
-				case 'color':
-				mix[ch] = (luminance * normal_added * added.a) + (normal_base * (1-added.a));
 				break;
 
 				case 'multiply':
@@ -1672,9 +1737,10 @@ export const Painter = {
 	scanCanvas(ctx, x, y, w, h, cb) {
 		let local_x = x;
 		let local_y = y;
-		if (Painter.current.texture && Painter.current.texture.selected_layer) {
-			local_x -= Painter.current.texture.selected_layer.offset[0];
-			local_y -= Painter.current.texture.selected_layer.offset[1];
+		if (Painter.current.texture && Painter.current.texture.getActiveLayer()) {
+			let offset = Painter.current.texture.getActiveLayer().offset;
+			local_x -= offset[0];
+			local_y -= offset[1];
 		}
 		if (local_x < 0) { x -= local_x; local_x = 0; }
 		if (local_y < 0) { y -= local_y; local_y = 0; }
@@ -1948,17 +2014,22 @@ export const Painter = {
 		let objects = [];
 		let elements = Outliner.elements;
 		const lock_mode = BarItems.brush_lock_mode.value;
-		if ((lock_mode == 'element' || lock_mode == 'face') && Painter.current.element) {
+		if ((lock_mode == 'element' || lock_mode == 'face' || lock_mode == 'selected_faces') && Painter.current.element) {
 			elements = [Painter.current.element];
 		}
-		for (let element of elements) {
-			if (!element._static.properties.faces) continue;
-			if (element.visibility === false || element.locked === true) continue;
+		elements = elements.filter(element => {
+			if (!element._static.properties.faces) return false;
+			if (element.visibility === false || element.locked === true) return false;
 			let mesh = element.mesh;
-			if (!mesh || mesh.visible == false || !mesh.geometry) continue;
+			if (!mesh || mesh.visible == false || !mesh.geometry) return false;
 			// Paint through transparency
-			if (Painter.current.rejected_intersects?.some(i => i.object == mesh)) continue;
+			if (Painter.current.rejected_intersects?.some(i => i.object == mesh)) return false;
 			objects.push(mesh);
+			return true;
+		});
+		let selected_faces;
+		if (lock_mode == 'selected_faces') {
+			selected_faces = UVEditor.getSelectedFaces(elements[0]);
 		}
 
 		// Calculate brush size on onscreen-pixels
@@ -1968,10 +2039,10 @@ export const Painter = {
 		preview.mouse.x = (mouse_canvas_offset[0] / preview.width) * 2 - 1;
 		preview.mouse.y = - (mouse_canvas_offset[1] / preview.height) * 2 + 1;
 		preview.raycaster.setFromCamera( preview.mouse, preview.camera );
-		// Calculate sampling resolution
 
 		Painter.current.render_target_snapshot ??= new RenderTargetSnapshot(preview).takeSnapshot(objects);
 		let snapshot = Painter.current.render_target_snapshot;
+		let element_caches = {};
 
 		const pixel_intensities = {};
 		const pixel_hits = {};
@@ -1988,6 +2059,21 @@ export const Painter = {
 				mouse_canvas_offset[1] + offset[1]
 			);
 			if (!intersect) return;
+
+			let element = OutlinerElement.uuids[intersect.object.name];
+			let cache_data = element_caches[element.uuid] ??= {textures_map: {}, face_keys_map: {}};
+			let fkey = cache_data.face_keys_map[intersect.face_index] ??= getFaceKeyFromIndex(element, intersect.face_index);
+			let hit_texture = cache_data.textures_map[fkey] ??= element.faces[fkey]?.getTexture() || 0;
+
+			if (hit_texture != texture) return;
+
+			if (lock_mode == 'face' || lock_mode == 'selected_faces') {
+				if (lock_mode == 'face') {
+					if (fkey != Painter.current.face) return;
+				} else {
+					if (!selected_faces.includes(fkey)) return;
+				}
+			}
 
 			let coords = [
 				Math.floor(intersect.uv.x * texture.img.naturalWidth),
@@ -2013,7 +2099,7 @@ export const Painter = {
 				pixel_hits[key] = (pixel_hits[key]??0) + 1;
 			}
 		}
-		const sample_step = ExperimentalSettings.get('projected_brush_sample_rate') ?? 2;
+		const sample_step = (ExperimentalSettings.get('projected_brush_sample_rate') ?? 2) / devicePixelRatio;
 		for (let offset_x = -screen_radius; offset_x < screen_radius; offset_x += sample_step) {
 			for (let offset_y = -screen_radius; offset_y < screen_radius; offset_y += sample_step) {
 				raycast([offset_x, offset_y]);
@@ -2335,6 +2421,27 @@ ExperimentalSettings.add(
 	'projected_brush_sample_rate',
 	{type: 'number', label: 'Projected Brush sample interval', min: 1, value: 2, step: 1, force_step: true}
 );
+
+function setIconCursor(name, icon, hotspot) {
+	document.fonts.ready.then(() => {
+		let size = 24;
+		let canvas = document.createElement('canvas');
+		canvas.width = canvas.height = size;
+		let ctx = canvas.getContext('2d');
+		ctx.font = size + 'px "Material Icons"';
+		if (ctx.measureText(icon).width != size) return;
+		ctx.textAlign = 'center';
+		ctx.textBaseline = 'middle';
+		ctx.lineJoin = 'round';
+		ctx.lineWidth = 3;
+		ctx.strokeStyle = '#000000';
+		ctx.strokeText(icon, size/2, size/2);
+		ctx.fillStyle = '#ffffff';
+		ctx.fillText(icon, size/2, size/2);
+		document.body.style.setProperty(name, `url(${canvas.toDataURL()}) ${hotspot.join(' ')}, crosshair`);
+	})
+}
+setIconCursor('--cursor-color-picker', 'colorize', [2, 18]);
 
 export class IntMatrix {
 	constructor(width = 16, height = 16) {
@@ -3145,7 +3252,7 @@ BARS.defineActions(function() {
 		icon: 'colorize',
 		category: 'tools',
 		toolbar: 'brush',
-		cursor: 'crosshair',
+		cursor: 'var(--cursor-color-picker, crosshair)',
 		selectFace: true,
 		click_locked_elements: true,
 		transformerMode: 'hidden',
@@ -3160,6 +3267,8 @@ BARS.defineActions(function() {
 			if (data.element) return false;
 		},
 		onTextureEditorClick(texture, x, y, event) {
+			let picked = Painter.attemptReferenceImageColorPick(event);
+			if (picked) return false;
 			if (texture) {
 				Painter.startPaintTool(texture, x, y, undefined, event);
 			}
@@ -3408,6 +3517,7 @@ BARS.defineActions(function() {
 		options: {
 			none: true,
 			element: true,
+			selected_faces: true,
 			face: true
 		}
 	})
@@ -3615,19 +3725,26 @@ BARS.defineActions(function() {
 				BarItems.image_onion_skin_view.set(false);
 			}
 			UVEditor.vue.overlay_canvas_mode = value ? 'tiled' : null;
+			UVEditor.vue.tiling_grid = Painter.image_tiled_view_options.tiling_grid;
 			UVEditor.vue.updateTexture();
 			UVEditor.updateOverlayCanvas();
 		},
-		tool_config: new ToolConfig('image_onion_skin_view', {
-			title: 'action.image_onion_skin_view',
+		tool_config: new ToolConfig('image_tiled_view', {
+			title: 'action.image_tiled_view',
 			form: {
 				mirrored: {
 					label: 'menu.image_tiled_view.mirrored',
 					type: 'checkbox',
 					value: false
+				},
+				tiling_grid: {
+					label: 'menu.image_tiled_view.tiling_grid',
+					type: 'checkbox',
+					value: false
 				}
 			},
 			onFormChange(result) {
+				UVEditor.vue.tiling_grid = result.tiling_grid;
 				UVEditor.updateOverlayCanvas();
 			}
 		})

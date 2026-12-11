@@ -834,7 +834,7 @@ window.calculateVisibleBox = calculateVisibleBox;
 				parent_group = match;
 			} else {
 				parent_list.forEach(function(ib) {
-					if (ib.name === b.parent) {
+					if (ib.name.toLowerCase() === b.parent.toLowerCase()) {
 						ib.children && ib.children.length ? ib.children.push(group) : ib.children = [group]
 					}
 				})
@@ -885,12 +885,7 @@ window.calculateVisibleBox = calculateVisibleBox;
 		}
 
 		if (data.object.item_display_transforms !== undefined) {
-			DisplayMode.loadJSON(data.object.item_display_transforms)
-			if (data.object.item_display_transforms.gui) {
-				if (data.object.item_display_transforms.gui.fit_to_frame == undefined) {
-					Project.display_settings.gui.fit_to_frame = true;
-				}
-			}
+			DisplayMode.loadJSON(data.object.item_display_transforms, DisplayMode.bedrock_defaults)
 		}
 
 		var bones = {}
@@ -1358,7 +1353,6 @@ var codec = new Codec('bedrock', {
 				name: 'bb_main'
 			});
 			group.children.push(...loose_elements);
-			group.is_catch_bone = true;
 			group.createUniqueName();
 			groups.splice(0, 0, group);
 		}
@@ -1586,6 +1580,7 @@ var entity_format = new ModelFormat({
 	animation_files: true,
 	animation_mode: true,
 	animation_controllers: true,
+	remember_files: ['textures', 'texture_sets', 'animation_files'],
 	bone_binding_expression: true,
 	molang: true,
 	locators: true,
@@ -1632,6 +1627,7 @@ var block_format = new ModelFormat({
 	centered_grid: true,
 	animated_textures: true,
 	animation_files: false,
+	remember_files: ['textures', 'texture_sets'],
 	animation_mode: false,
 	display_mode: true,
 	texture_meshes: true,

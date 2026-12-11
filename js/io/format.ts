@@ -219,6 +219,10 @@ export interface FormatFeatures {
 	 */
 	animation_files: boolean
 	/**
+	 * Files to reopen alongside the model, for formats that cannot reference them in the model file itself
+	 */
+	remember_files: ('textures' | 'texture_sets' | 'animation_files')[]
+	/**
 	 * Change how animations can be grouped
 	 */
 	animation_grouping: 'by_file' | 'custom' | 'disabled'
@@ -278,6 +282,10 @@ export interface FormatFeatures {
 	 * Enables properties for Minecraft Java block/item models related to block shading (shading option and light emission value)
 	 */
 	java_cube_shading_properties: boolean
+	/**
+	 * Enables the shade direction override property on Minecraft Java block/item model cubes. Added to the model format in 26.3, replacing the shade boolean property
+	 */
+	java_cube_shade_direction_override: boolean
 	/**
 	 * Enables cullfaces, the ability on faces in Minecraft block models to set a direction, that, if covered by another block, will cause the face to unrender
 	 */
@@ -621,7 +629,7 @@ export class ModelFormat implements FormatOptions {
 
 		if (Format.per_texture_wrap_mode == false) {
 			Texture.all.forEach(texture => {
-				texture.wrap_mode = Texture.properties.wrap_mode.getDefault()
+				texture.wrap_mode = Texture.properties.wrap_mode.getDefault(texture);
 			})
 		}
 
@@ -684,12 +692,14 @@ new Property(ModelFormat, 'boolean', 'rotation_limit');
 new Property(ModelFormat, 'boolean', 'rotation_snap');
 new Property(ModelFormat, 'boolean', 'uv_rotation');
 new Property(ModelFormat, 'boolean', 'java_cube_shading_properties');
+new Property(ModelFormat, 'boolean', 'java_cube_shade_direction_override');
 new Property(ModelFormat, 'boolean', 'java_face_properties');
 new Property(ModelFormat, 'boolean', 'cullfaces');
 new Property(ModelFormat, 'boolean', 'select_texture_for_particles');
 new Property(ModelFormat, 'boolean', 'texture_mcmeta');
 new Property(ModelFormat, 'boolean', 'bone_binding_expression');
 new Property(ModelFormat, 'boolean', 'animation_files');
+new Property(ModelFormat, 'array', 'remember_files');
 new Property(ModelFormat, 'enum', 'animation_grouping', {default: 'by_file', values: ['by_file', 'custom', 'disabled']});
 new Property(ModelFormat, 'boolean', 'animation_controllers');
 new Property(ModelFormat, 'boolean', 'animation_loop_wrapping');

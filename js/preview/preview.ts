@@ -2,7 +2,7 @@ import { THREE } from '../lib/libs';
 import OrbitControls from './OrbitControls';
 import StateMemory from "../util/state_memory";
 import { ConfigDialog } from '../interface/dialog';
-import { toSnakeCase } from '../util/util';
+import { getFaceKeyFromIndex, isTouchEvent, toSnakeCase } from '../util/util';
 import { electron, ipcRenderer } from '../native_apis';
 import { Pressing } from '../misc';
 import { CSS3DRenderer } from '../lib/CSS3DRenderer';
@@ -13,7 +13,7 @@ import { sameMeshEdge } from '../modeling/mesh/util';
 const background_scene = new THREE.Scene();
 const background_camera = new THREE.PerspectiveCamera(45, 1, 1, 10);
 
-interface AnglePreset {
+export interface AnglePreset {
 	name?: string
 	id?: string
 	color?: string
@@ -30,7 +30,7 @@ interface AnglePreset {
 	locked_angle?: number
 }
 
-type PreviewAnnotation = {
+export type PreviewAnnotation = {
 	node: HTMLElement
 	object: THREE.Object3D
 }
@@ -41,7 +41,13 @@ export type RaycastResult = {
 	intersects?: THREE.Intersection[]
 	intersect?: THREE.Intersection
 	face?: string
+	/**
+	 * Vertex key (on meshes) or ArrayVector3
+	 */
 	vertex?: any
+	/**
+	 * Two vertex keys of a mesh edge
+	 */
 	vertices?: [string, string]
 	keyframe?: BBKeyframe
 	vertex_index?: number
@@ -296,9 +302,11 @@ export class Preview {
 		}
 		(menu.querySelector('.preview_view_options') as HTMLElement).onclick = (event) => {
 			ViewOptionsDialog.show(menu);
-			let preview_rect = Interface.preview.getBoundingClientRect();
-			ViewOptionsDialog.object.style.left = 'auto';
-			ViewOptionsDialog.object.style.right = (window.innerWidth-preview_rect.right) + 'px';
+			if (!Blockbench.isMobile) {
+				let preview_rect = Interface.preview.getBoundingClientRect();
+				ViewOptionsDialog.object.style.left = 'auto';
+				ViewOptionsDialog.object.style.right = (window.innerWidth-preview_rect.right) + 'px';
+			}
 		}
 		(menu.querySelector('.preview_fullscreen_button') as HTMLElement).onclick = (event) => {
 			this.fullscreen();
@@ -333,7 +341,7 @@ export class Preview {
 		this.angle = null;
 		this.camPers = new THREE.PerspectiveCamera(settings.fov.value as number, 16 / 9, settings.camera_near_plane.value as number||1, 30000);
 		// @ts-expect-error
-		this.camOrtho = new THREE.OrthographicCamera(-131072, 131072, -131072, 131072, -131072, 131072);
+		this.camOrtho = new THREE.OrthographicCamera(-8000, 8000, -8000, 8000, -8000, 12_000);
 		this.camOrtho.backgroundHandle = [{n: false, a: 'x'}, {n: false, a: 'y'}]
 		this.camOrtho.axis = null
 		this.camOrtho.zoom = 0.5
@@ -645,43 +653,12 @@ export class Preview {
 		let intersect_object = intersect.object;
 
 		if (intersect_object.isElement) {
-			let element, face;
+			let element: OutlinerElement;
+			let face: string;
 			let rejected_intersects = [];
 			while (true) {
-				element = OutlinerNode.uuids[intersect_object.name];
-				if (element.getTypeBehavior('cube_faces')) {
-					if (element.getTypeBehavior('select_faces')) {
-						// @ts-expect-error
-						face = intersect_object.geometry.faces[Math.floor(intersects[0].faceIndex / 2)];
-					} else {
-						face = Object.keys(element.faces)[0];
-					}
-				} else if (element instanceof Mesh) {
-					let index = intersects[0].faceIndex;
-					for (let key in element.faces) {
-						let {vertices} = element.faces[key];
-						if (vertices.length < 3) continue;
-
-						if (index == 0 || (index == 1 && vertices.length == 4)) {
-							face = key;
-							break; 
-						}
-						if (vertices.length == 3) index -= 1;
-						if (vertices.length == 4) index -= 2;
-					}
-				} else if (element instanceof SplineMesh) {
-					let index = intersects[0].faceIndex;
-					for (let key in element.faces) {
-						let {vertices} = element.faces[key];
-
-						if (index == 0 || (index == 1 && vertices.length == 4)) {
-							face = key;
-							break; 
-						}
-						
-						index -= 2;
-					}
-				}
+				element = OutlinerNode.uuids[intersect_object.name] as OutlinerElement;
+				face = getFaceKeyFromIndex(element, intersects[0].faceIndex);
 
 				if (Modes.paint && (Toolbox.selected.id == 'color_picker' || (Painter.lock_alpha && Settings.get('paint_through_transparency')))) {
 					let texture = element.faces[face].getTexture();
@@ -787,6 +764,12 @@ export class Preview {
 	get camera(): THREE.PerspectiveCamera | THREE.OrthographicCamera {
 		return this.isOrtho ? this.camOrtho : this.camPers;
 	}
+	/**
+	 * Switch the projection mode between perspective and orthographic
+	 * @param orthographic Projection mode: true for orthographic, false for perspective
+	 * @param toggle Whether this is used to toggle directly between view modes. If true, it tries to match the previous camera distance
+	 * @returns 
+	 */
 	setProjectionMode(orthographic: boolean, toggle?: boolean): this {
 		let position = this.camera.position;
 		this.isOrtho = !!orthographic;
@@ -1090,10 +1073,11 @@ export class Preview {
 				Toolbox.selected.selectElements &&
 				Modes.selected instanceof Mode &&
 				Modes.selected.selectElements &&
+				!(Modes.paint && BarItems.brush_lock_mode.value == 'selected_faces') &&
 				(data.type === 'element' || Toolbox.selected.id == 'knife_tool' || (data.type == 'line' && data.element instanceof SplineMesh))
 			) {
 				Undo.initSelection();
-				if (Toolbox.selected.selectFace && data.face && data.element.type != 'mesh' && data.element.type != 'spline') {
+				if (Toolbox.selected.selectFace && data.face && data.element.type != 'mesh' && data.element.type != 'spline' && (!Modes.paint || BarItems.brush_lock_mode.value == 'none')) {
 					let face_selection = UVEditor.getSelectedFaces(data.element, true);
 					if (data.element.selected && (multi_select || group_select)) {
 						face_selection.safePush(data.face);
@@ -1102,7 +1086,7 @@ export class Preview {
 					}
 				}
 				Blockbench.dispatchEvent('canvas_select', data)
-				if (Modes.paint && !(Toolbox.selected.id == 'fill_tool' && (BarItems.fill_mode as BarSelect).value == 'selected_elements')) {
+				if (Modes.paint && !(Toolbox.selected.id == 'fill_tool' && BarItems.fill_mode.value == 'selected_elements')) {
 					// @ts-expect-error
 					event = {};
 				}
@@ -1460,7 +1444,7 @@ export class Preview {
 		}
 
 		let brush_cursor_3d = Toolbox.selected.brush?.size && Settings.get('brush_cursor_3d');
-		let use_screen_projection = Toolbox.selected.brush?.screen_space && (BarItems.screen_space_brush_projection as Toggle).value;
+		let use_screen_projection = Toolbox.selected.brush?.screen_space && BarItems.screen_space_brush_projection.value;
 
 		brush_cursor:
 		if (brush_cursor_3d && !use_screen_projection) {
@@ -1637,7 +1621,7 @@ export class Preview {
 	mouseup(event: MouseEvent) {
 		this.showContextMenu(event);
 		if (settings.canvas_unselect.value &&
-			(event.which === 1 || event.which === 3 || event instanceof TouchEvent) &&
+			(event.which === 1 || event.which === 3 || isTouchEvent(event)) &&
 			!this.controls.hasMoved &&
 			!this.selection.activated &&
 			!Transformer.was_clicked &&
@@ -1647,18 +1631,17 @@ export class Preview {
 			unselectAllElements();
 		}
 		delete this.selection.click_target;
-		if (event instanceof TouchEvent) {
+		if (isTouchEvent(event)) {
 			Canvas.scene.remove(Canvas.brush_outline);
 		}
 		return this;
 	}
 	raycastMouseCoords(x: number, y: number) {
-		var scope = this;
-		var canvas_offset = $(scope.canvas).offset()
-		scope.mouse.x = ((x - canvas_offset.left) / scope.width) * 2 - 1;
-		scope.mouse.y = - ((y - canvas_offset.top) / scope.height) * 2 + 1;
-		scope.raycaster.setFromCamera( scope.mouse, scope.camOrtho );
-		return scope.raycaster.ray.origin
+		var canvas_offset = $(this.canvas).offset()
+		this.mouse.x = ((x - canvas_offset.left) / this.width) * 2 - 1;
+		this.mouse.y = - ((y - canvas_offset.top) / this.height) * 2 + 1;
+		this.raycaster.setFromCamera( this.mouse, this.camOrtho );
+		return this.raycaster.ray.origin
 	}
 	vectorToScreenPosition(vector) {
 		vector = vector.clone();
@@ -1711,7 +1694,7 @@ export class Preview {
 			Transformer.setCanvas(this.canvas);
 			Preview.selected.controls.update();
 		}
-		if (event instanceof TouchEvent) {
+		if (isTouchEvent(event)) {
 			Transformer.simulateMouseDown(event);
 		}
 		return this;
@@ -1820,7 +1803,7 @@ export class Preview {
 			]
 		}
 
-		unselectAllElements()
+		unselectAllElements();
 		Outliner.elements.forEach((element) => {
 			let isSelected: boolean;
 			let select_in_object_mode = (element instanceof Mesh == false || selection_mode == 'object') && (element instanceof SplineMesh == false || spline_selection_mode == "object");
@@ -1828,10 +1811,19 @@ export class Preview {
 				isSelected = true
 
 			} else if (element.visibility != false && element.preview_controller?.viewportRectangleOverlap) {
-				if (this.selection.click_target?.element == element) {
+				if (BarItems.selection_mode.value != 'object' && Format.meshes && this.selection.old_selected.some(el => el instanceof Mesh)) {
+					// Mesh component selection
+					if (element instanceof Mesh == false || !this.selection.old_selected.includes(element)) {
+						isSelected = false;
+					} else {
+						isSelected = element.preview_controller.viewportRectangleOverlap(
+							element,
+							{projectPoint, extend_selection, rect_start, rect_end, preview: this}
+						);
+					}
+
+				} else if (this.selection.click_target?.element == element) {
 					isSelected = true;
-				} else if (BarItems.selection_mode.value != 'object' && Format.meshes && (element instanceof Mesh == false) && this.selection.old_selected.some(el => el instanceof Mesh)) {
-					isSelected = false;
 				} else {
 					isSelected = element.preview_controller.viewportRectangleOverlap(
 						element,
@@ -2651,6 +2643,15 @@ BARS.defineActions(function() {
 	})
 	new Toggle('uv_checkerboard', {
 		icon: 'fas.fa-chess-board',
+		condition: () => !Format.image_editor,
+		category: 'view',
+		linked_setting: 'uv_checkerboard'
+	})
+	new Toggle('image_editor_checkerboard', {
+		name: 'action.image_editor_checkerboard',
+		description: 'action.image_editor_checkerboard.desc',
+		icon: 'fas.fa-chess-board',
+		condition: () => Format.image_editor,
 		category: 'view',
 		linked_setting: 'uv_checkerboard'
 	})
@@ -2721,7 +2722,7 @@ BARS.defineActions(function() {
 	new Action('focus_on_selection', {
 		icon: 'center_focus_weak',
 		category: 'view',
-		condition: () => !Format.image_editor && (Modes.edit || !uvEditorActive()),
+		condition: () => !Format.image_editor,
 		keybind: new Keybind({}, {
 			rotate_only: 'shift',
 			zoom: 'ctrl'

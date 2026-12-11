@@ -3,6 +3,7 @@ import { isMac, Keybinds } from "./keyboard";
 import tinycolor from "tinycolor2";
 import { RaycastResult } from "../preview/preview";
 import { MenuItem } from "./menu";
+import { dragHelper } from "../util/drag_helper";
 
 type ActionEventName =
 	| 'delete'
@@ -312,6 +313,7 @@ export class KeybindItem {
 	name: string
 	description: string
 	category?: string
+	plugin?: string
 	keybind: Keybind
 	default_keybind?: Keybind
 	condition?: ConditionResolvable
@@ -359,7 +361,7 @@ export interface ActionOptions extends BarItemOptions {
 	/**
 	 * Function to run when user uses the action successfully
 	 */
-	click?: (event?: Event) => void
+	click?: (event?: Event, context?: any) => void
 	/**
 	 * Icon color. Can be a CSS color string, or an axis letter to use an axis color.
 	 */
@@ -380,7 +382,7 @@ export interface ActionOptions extends BarItemOptions {
 	tool_config?: ToolConfig
 }
 export interface ActionSpecificOptions extends ActionOptions {
-	click:(event?: Event) => void
+	click:(event?: Event, context?: any) => void
 }
 /**
  * Actions can be triggered to run something, they can be added to menus, toolbars, assigned a keybinding, or run via Action Control
@@ -393,6 +395,7 @@ export class Action extends BarItem {
 	 * Provide a menu that belongs to the action, and gets displayed as a small arrow next to it in toolbars.
 	 */
 	side_menu?: ActionOptions['side_menu']
+	side_menu_anchor?: HTMLElement
 	menus: {menu: Menu, path: string}[]
 	/**
 	 * Provide a window with additional configutation related to the action
@@ -476,21 +479,32 @@ export class Action extends BarItem {
 			
 			let open_node = Blockbench.getIconNode('arrow_drop_down');
 			open_node.classList.add('action_more_options');
-			open_node.onclick = e => {
-				e.stopPropagation();
-				if (this.side_menu instanceof Menu) {
-					this.side_menu.open((e.target as HTMLElement).parentElement);
-				} else if (this.side_menu instanceof ToolConfig) {
-					this.side_menu.show(this.node);
-				} else if (this.side_menu instanceof Dialog) {
-					this.side_menu.show();
-				}
-			}
+			this.setupSideMenuButton(open_node, this.node);
 			this.node.append(open_node);
 		}
 
 		this.node.onclick = (e) => {
 			scope.trigger(e)
+		}
+	}
+	setupSideMenuButton(open_node: HTMLElement, tool_node: HTMLElement): void {
+		let was_open = false;
+		open_node.addEventListener('mousedown', () => {
+			was_open = this.side_menu_anchor == open_node && (this.side_menu instanceof Menu
+				? open_menu == this.side_menu
+				: Dialog.open == this.side_menu);
+		});
+		open_node.onclick = e => {
+			e.stopPropagation();
+			if (was_open) return;
+			this.side_menu_anchor = open_node;
+			if (this.side_menu instanceof Menu) {
+				this.side_menu.open(open_node.parentElement);
+			} else if (this.side_menu instanceof ToolConfig) {
+				this.side_menu.show(tool_node);
+			} else if (this.side_menu instanceof Dialog) {
+				this.side_menu.show();
+			}
 		}
 	}
 	/**
@@ -540,16 +554,7 @@ export class Action extends BarItem {
 		if (this.side_menu) {
 			let options = clone.querySelector('.action_more_options') as HTMLDivElement;
 			if (options && !options.onclick) {
-				options.onclick = e => {
-					e.stopPropagation();
-					if (this.side_menu instanceof Menu) {
-						this.side_menu.open((e.target as HTMLElement).parentElement);
-					} else if (this.side_menu instanceof ToolConfig) {
-						this.side_menu.show(clone);
-					} else if (this.side_menu instanceof Dialog) {
-						this.side_menu.show();
-					}
-				}
+				this.setupSideMenuButton(options, clone);
 			}
 		}
 		this.dispatchEvent('get_node', {node: clone});
@@ -574,7 +579,7 @@ export class Action extends BarItem {
 		this.nodes.forEach(node => {
 			let tooltip = node.querySelector('.tooltip');
 			if (tooltip && tooltip.firstChild) {
-				tooltip.firstChild.textContent = this.name;;
+				tooltip.firstChild.textContent = this.name;
 			}
 		})
 		let menu_span = this.menu_node.querySelector('span');
@@ -831,7 +836,7 @@ export class Tool extends Action implements ToolSpecificOptions {
 		}
 		if (this.allowed_view_modes && !this.allowed_view_modes.includes(Project.view_mode)) {
 			Project.view_mode = 'textured';
-			(BarItems.view_mode as BarSelect).change('textured');
+			BarItems.view_mode.change('textured');
 		}
 		if (this.toolbar && Toolbars[this.toolbar]) {
 			Toolbars[this.toolbar].toPlace('tool_options');
@@ -856,6 +861,7 @@ export class Tool extends Action implements ToolSpecificOptions {
 		}
 		this.dispatchEvent('select', {previous_tool});
 		Interface.preview.style.cursor = this.cursor ? this.cursor : 'default';
+		document.body.setAttribute('tool', this.id);
 		this.nodes.forEach(node => {
 			node.classList.add('enabled')
 		})
@@ -1008,6 +1014,7 @@ export type NumSliderOptions = WidgetOptions & {
 		step?: number
 		show_bar?: boolean
 		limit?: boolean
+		gesture_speed?: number
 	}
 	sensitivity?: number
 	invert_scroll_direction?: boolean
@@ -1160,8 +1167,10 @@ export class NumSlider extends Widget {
 
 		this.addLabel();
 
+		let touchstart_time = 0;
 		this.jq_inner
 		.on('mousedown touchstart', async (event) => {
+			touchstart_time = Date.now();
 			if (scope.jq_inner.hasClass('editing')) return;
 			scope.last_value = scope.value;
 			
@@ -1251,7 +1260,11 @@ export class NumSlider extends Widget {
 			scope.stopInput()
 
 		})
-		.on('contextmenu', (event: Event) => {
+		.on('contextmenu', (event: PointerEvent & any) => {
+			if (Blockbench.isTouch && event.button != 3) {
+				let press_time = Date.now() - touchstart_time;
+				if (press_time < 400) return;
+			}
 			new Menu([
 				new MenuSeparator('copypaste'),
 				{
@@ -1345,10 +1358,39 @@ export class NumSlider extends Widget {
 	}
 	startInput() {
 		this.jq_inner.find('.nslide_arrow').remove()
-		this.jq_inner.attr('contenteditable', 'true')
+		this.jq_inner.attr('contenteditable', 'plaintext-only')
 		this.jq_inner.addClass('editing')
 		this.jq_inner.focus()
 		document.execCommand('selectAll')
+	}
+	startGlobalDrag(start_event: PointerEvent) {
+		let slider = this;
+		dragHelper(start_event, {
+			onStart(context) {
+				if (typeof slider.onBefore === 'function') {
+					slider.onBefore();
+				}
+				slider.sliding = true;
+				slider.pre = 0;
+				slider.sliding_start_pos = 0;
+			},
+			onMove(context) {
+				let orientation = slider.keybind.key == 1010 || slider.keybind.key ==  1012;
+				let distance = orientation ? context.delta.x : context.delta.y;
+				let factor = (orientation ? 2.4 : 2.6) * (slider.settings?.gesture_speed ?? 1);
+				slider.slide(distance * factor, start_event);
+			},
+			onEnd(context) {
+				Blockbench.setStatusBarText();
+				if (context.distance > 1) preventContextMenu();
+				delete slider.sliding;
+				if (typeof slider.onAfter === 'function') {
+					let delta = (typeof slider.value == 'string' ? parseFloat(slider.value) : slider.value) -
+						(typeof slider.last_value == 'string' ? parseFloat(slider.last_value) : slider.last_value);
+					slider.onAfter(delta);
+				}
+			}
+		})
 	}
 	setWidth(width: number) {
 		if (width) {
@@ -2082,6 +2124,8 @@ declare global {
 	const BarItems: BarItemRegistry
     interface BarItemRegistry {
 		[key: string]: BarItem
+		undo: Action
+		redo: Action
 	}
 }
 Object.assign(window, global);

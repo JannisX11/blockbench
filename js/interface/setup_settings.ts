@@ -1,6 +1,7 @@
 import { AutoBackup } from "../auto_backup";
 import { changeImageEditor } from "../desktop";
 import { currentwindow } from "../native_apis";
+import { CustomMenuItem } from "./menu";
 import { Setting, Settings, SettingsProfile } from "./settings";
 import { addStartScreenSection } from "./start_screen";
 
@@ -9,7 +10,21 @@ function setupSettings() {
 		Settings.stored = JSON.parse(localStorage.getItem('settings'));
 	}
 	
-	//General
+	// MARK: Categories
+	Settings.addCategory('general', {icon: 'home'});
+	Settings.addCategory('interface', {icon: 'wysiwyg'});
+	Settings.addCategory('preview', {icon: 'smart_display'});
+	Settings.addCategory('controls', {icon: 'gamepad'});
+	Settings.addCategory('edit', {icon: 'deployed_code'});
+	Settings.addCategory('paint', {icon: 'fa-paint-brush'});
+	Settings.addCategory('animate', {icon: 'movie', name: tl('mode.animate')});
+	Settings.addCategory('grid', {icon: 'grid_4x4'});
+	Settings.addCategory('minecraft', {icon: 'icon-format_bedrock_block'});
+	Settings.addCategory('dialogs', {icon: 'web_asset'});
+	Settings.addCategory('application', {icon: 'box'});
+	Settings.addCategory('export', {icon: 'file_save'});
+	
+	// MARK: General
 	new Setting('language', {value: 'en', type: 'select', requires_restart: true, options: Language.options});
 	new Setting('username', {value: '', type: 'text'});
 	new Setting('streamer_mode', {value: false, onChange() {
@@ -24,14 +39,14 @@ function setupSettings() {
 		AutoBackup.backupProjectLoop(false);
 	}});
 
-	//Interface
+	// MARK: Interface
 	new Setting('interface_mode', 		{category: 'interface', value: 'auto', requires_restart: true, type: 'select', options: {
 		'auto': tl('settings.interface_mode.auto'),
 		'desktop': tl('settings.interface_mode.desktop'),
 		'mobile': tl('settings.interface_mode.mobile'),
 	}});
 	new Setting('interface_scale', 		{category: 'interface', value: 100, min: 40, max: 200, type: 'number', condition: isApp, onChange() {
-		var factor = Math.clamp(settings.interface_scale.value, 40, 200) / 100;
+		var factor = Math.clamp(settings.interface_scale.value as number, 40, 200) / 100;
 		currentwindow.webContents.setZoomFactor(factor)
 		resizeWindow()
 	}});
@@ -45,28 +60,15 @@ function setupSettings() {
 		document.body.classList.toggle('mobile_sidebar_left', settings.mobile_panel_side.value == 'left');
 	}});
 	new Setting('status_bar_modifier_keys', {category: 'interface', value: true, condition: !Blockbench.isTouch, onChange(value) {
-		Interface.status_bar.vue.show_modifier_keys = value;
+		Interface.status_bar.vue.$data.show_modifier_keys = value;
 	}});
 	new Setting('status_bar_transform_sliders', {category: 'interface', value: true, condition: Blockbench.isTouch, onChange(value) {
 		updateInterface();
 	}});
 	new Setting('always_show_splash_art',{category: 'interface', value: true});
-	new Setting('origin_size',  		{category: 'interface', value: 10, type: 'number', min: 2, max: 40});
-	new Setting('control_size',  		{category: 'interface', value: 10, type: 'number', min: 2, max: 40});
-	new Setting('motion_trails',  		{category: 'interface', value: true, onChange() {
-		if (Animator.open) {
-			Canvas.scene[this.value ? 'add' : 'remove'](Animator.motion_trail);
-			Animator.showMotionTrail(null, true);
-			Animator.preview();
-		}
-	}});
-	new Setting('seethrough_outline', 	{category: 'interface', value: false, onChange(value) {
-		Canvas.outlineMaterial.depthTest = !value;
-		Canvas.meshOutlineMaterial.depthTest = !value;
-	}});
 	new Setting('outliner_colors', 		{category: 'interface', value: true});
 	new Setting('preview_checkerboard',	{category: 'interface', value: true, onChange() {
-		$('#center').toggleClass('checkerboard', settings.preview_checkerboard.value);
+		$('#center').toggleClass('checkerboard', settings.preview_checkerboard.value as boolean);
 	}});
 	new Setting('uv_checkerboard', 		{category: 'interface', value: true, onChange(val) {
 		UVEditor.vue.checkerboard = val;
@@ -76,26 +78,35 @@ function setupSettings() {
 		selected_elements: 'settings.display_uv.selected_elements',
 		all_elements: 'settings.display_uv.all_elements',
 	}, onChange(value) {
-		BarItems.edit_mode_uv_overlay.value = value == 'all_elements';
-		BarItems.edit_mode_uv_overlay.updateEnabledState();
+		(BarItems.edit_mode_uv_overlay as Toggle).value = value == 'all_elements';
+		(BarItems.edit_mode_uv_overlay as Toggle).updateEnabledState();
 	}});
 	new Setting('timecode_frame_number',{category: 'interface', value: false, onChange() {
+		// @ts-expect-error
 		Timeline.vue.updateTimecodes();
 	}});
 	new Setting('only_selected_bezier_handles',{category: 'interface', value: false, onChange(val) {
-		Timeline.vue.show_all_handles = !val;
+		Timeline.vue.$data.show_all_handles = !val;
 	}});
 	new Setting('autocomplete_code',	{category: 'interface', value: true});
-	
-	//Preview 
-	new Setting('brightness',  		{category: 'preview', value: 50, type: 'number', min: 0, max: 400, onChange() {
+
+
+	// MARK: Preview 
+	new Setting('brightness',  				{category: 'preview', value: 50, type: 'number', min: 0, max: 400, onChange() {
 		Canvas.updateShading();
 	}});
-	new Setting('shading', 	  		{category: 'preview', value: true, onChange() {
+	new Setting('shading', 	  			{category: 'preview', value: true, onChange() {
 		Canvas.updateShading()
 	}});
 	new Setting('antialiasing', 	{category: 'preview', value: true, requires_restart: true});
 	new Setting('antialiasing_bleed_fix', 	{category: 'preview', value: true, requires_restart: true});
+	new Setting('render_sides', 			{category: 'preview', value: 'auto', type: 'select', options: {
+		'auto': tl('settings.render_sides.auto'),
+		'front': tl('settings.render_sides.front'),
+		'double': tl('settings.render_sides.double'),
+	}, onChange() {
+		Canvas.updateRenderSides();
+	}});
 	new Setting('fov', 		  		{category: 'preview', value: 45, type: 'number', min: 1, max: 120, onChange(val) {
 		Preview.all.forEach(preview => preview.setFOV(val));
 	}});
@@ -108,15 +119,14 @@ function setupSettings() {
 	new Setting('maximum_zoom_distance',{category: 'preview', value: 4000, type: 'number', min: 16, onChange(val) {
 		Preview.all.forEach(preview => preview.controls.maxDistance = val);
 	}});
-	new Setting('render_sides', 			{category: 'preview', value: 'auto', type: 'select', options: {
-		'auto': tl('settings.render_sides.auto'),
-		'front': tl('settings.render_sides.front'),
-		'double': tl('settings.render_sides.double'),
-	}, onChange() {
-		Canvas.updateRenderSides();
-	}});
+	new Setting('origin_size',  			{category: 'preview', value: 10, type: 'number', min: 2, max: 40});
+	new Setting('control_size',  			{category: 'preview', value: 10, type: 'number', min: 2, max: 40});
 	new Setting('constant_outlines', 		{category: 'preview', value: false, onChange() { updateSelection() }});
-	new Setting('tone_mapping', 			{category: 'preview', value: 'none', type: 'select', options: {
+	new Setting('seethrough_outline', 		{category: 'preview', value: false, onChange(value) {
+		Canvas.outlineMaterial.depthTest = !value;
+		Canvas.meshOutlineMaterial.depthTest = !value;
+	}});
+	new Setting('tone_mapping', 		{category: 'preview', value: 'none', type: 'select', options: {
 		none: tl('generic.none'),
 		linear: 'Linear',
 		reinhard: 'Reinhard',
@@ -133,17 +143,16 @@ function setupSettings() {
 			model.material.needsUpdate = true;
 		}
 	}});
-	new Setting('fps_limit',						{category: 'preview', value: 144, min: 10, max: 1024, type: 'number'});
 	new Setting('background_rendering', 			{category: 'preview', value: true});
-	new Setting('flipbook_textures_in_animation',	{category: 'preview', value: true});
+	new Setting('fps_limit',						{category: 'preview', value: 144, min: 10, max: 1024, type: 'number'});
 	new Setting('particle_tick_rate',				{category: 'preview', value: 30, type: 'number', min: 1, max: 1000, onChange() {
 		WinterskyScene.global_options.tick_rate = this.value;
 	}});
-	new Setting('volume', 							{category: 'preview', value: 80, min: 0, max: 200, type: 'number'});
-	new Setting('audio_scrubbing',					{category: 'preview', value: true});
+	new Setting('flipbook_textures_in_animation',	{category: 'preview', value: true});
 	new Setting('save_view_per_tab',				{category: 'preview', value: true});
-	new Setting('display_skin',						{category: 'preview', value: false, type: 'click', icon: 'icon-player', click: function() { changeDisplaySkin() }});
 
+
+	// MARK: Controls
 	new Setting('viewport_rotate_speed',	{category: 'controls', value: 100, min: 10, max: 1000, type: 'number', onChange(value) {
 		Preview.all.forEach(viewport => viewport.controls.rotateSpeed = value / 100)
 	}});
@@ -157,20 +166,19 @@ function setupSettings() {
 	new Setting('double_click_select_reference',{category: 'controls', value: true});
 	new Setting('selection_tolerance', 		{category: 'controls', value: 10, type: 'number', min: 1, max: 50});
 
-	//Edit
+
+	// MARK: Edit
 	new Setting('undo_selections',			{category: 'edit', value: false});
 	new Setting('undo_limit',				{category: 'edit', value: 256, type: 'number', min: 1});
 	new Setting('highlight_cubes',  		{category: 'edit', value: true, onChange() {
 		Canvas.updateCubeHighlights();
 	}});
 	new Setting('outliner_reveal_on_select', {category: 'edit', value: true})
-	new Setting('allow_display_slot_mirror', {category: 'edit', value: false, onChange(value) {
-		DisplayMode.vue.allow_mirroring = value;
-	}})
+	new Setting('create_rename', 			{category: 'edit', value: false});
 	new Setting('local_position_values',	{category: 'edit', value: false});
 	new Setting('transform_cube_from_center',{category: 'edit', value: false});
 	new Setting('deactivate_size_limit',	{category: 'edit', value: false});
-	new Setting('modded_entity_integer_size',{category:'edit', value: true});
+	new Setting('negative_size',			{category: 'edit', value: false});
 	new Setting('vertex_merge_distance',	{category: 'edit', value: 0.1, step: 0.01, type: 'number', min: 0});
 	new Setting('preview_paste_behavior',	{category: 'edit', value: 'always_ask', type: 'select', options: {
 		'always_ask': tl('settings.preview_paste_behavior.always_ask'),
@@ -179,14 +187,23 @@ function setupSettings() {
 		'mesh_selection': tl('menu.paste.mesh_selection'),
 	}});
 	new Setting('stretch_linked',			{category: 'edit', value: true});
-	new Setting('auto_keyframe',			{category: 'edit', value: true});
+	new Setting('default_cube_size',		{category: 'edit', value: 2, type: 'number', min: 0, max: 32});
+	new Setting('autouv',					{category: 'edit', value: true});
+	new Setting('inherit_parent_color',		{category: 'edit', value: false});
 	new Setting('detect_flipbook_textures',	{category: 'edit', value: true});
 
-	//Paint
+	new Setting('edit_size',				{category: 'edit', value: 16, type: 'number', min: 1, max: 8192, onChange() {Canvas.buildGrid()}});
+	new Setting('shift_size', 				{category: 'edit', value: 64, type: 'number', min: 1, max: 8192});
+	new Setting('ctrl_size',				{category: 'edit', value: 160, type: 'number', min: 1, max: 8192});
+	new Setting('ctrl_shift_size',			{category: 'edit', value: 640, type: 'number', min: 1, max: 8192});
+
+
+	// MARK: Paint
 	new Setting('color_picker_style',			{category: 'paint', value: 'box', type: 'select',
 		options: {
 			box: 'menu.color_picker.picker_type.square',
-			wheel: 'menu.color_picker.picker_type.wheel',
+			wheel: 'menu.color_picker.picker_type.wheel_static',
+			wheel_rotate: 'menu.color_picker.picker_type.wheel',
 			normal: 'menu.color_picker.picker_type.normal',
 		},
 		onChange(value) {
@@ -199,6 +216,7 @@ function setupSettings() {
 	}});
 	new Setting('outlines_in_paint_mode',			{category: 'paint', value: true});
 	new Setting('move_with_selection_tool',			{category: 'paint', value: true});
+	new Setting('nearest_rectangle_select',			{category: 'paint', value: false});
 	new Setting('pick_color_opacity',				{category: 'paint', value: false});
 	new Setting('pick_combined_color',				{category: 'paint', value: false});
 	new Setting('color_picker_tool_switch',			{category: 'paint', value: true});
@@ -228,16 +246,39 @@ function setupSettings() {
 		condition: isApp,
 		icon: 'fas.fa-pen-square',
 		click: function() {changeImageEditor(null) }
-	});
+	});+
+
+
+	// MARK: Animate
+	new Setting('auto_keyframe',					{category: 'animate', value: true});
+	new Setting('animation_snap',					{category: 'animate', value: 24, type: 'number'});
+	new Setting('default_keyframe_interpolation',	{category: 'animate', value: 'linear', type: 'select', options: {
+		linear: 'action.keyframe_interpolation.linear',
+		catmullrom: 'action.keyframe_interpolation.catmullrom',
+		bezier: 'action.keyframe_interpolation.bezier',
+		step: 'action.keyframe_interpolation.step',
+	}});
+	new Setting('uniform_keyframe',		{category: 'animate', value: true});
+	new Setting('motion_trails',  		{category: 'animate', value: true, onChange() {
+		if (Animator.open) {
+			Canvas.scene[this.value ? 'add' : 'remove'](Animator.motion_trail);
+			Animator.showMotionTrail(null, true);
+			Animator.preview();
+		}
+	}});
+	new Setting('preview_anim_time_update',{category: 'animate', value: true});
+	new Setting('preview_blend_weight',	{category: 'animate', value: true});
+	new Setting('volume', 				{category: 'animate', value: 80, min: 0, max: 200, type: 'number'});
+	new Setting('audio_scrubbing',		{category: 'animate', value: true});
 	
-	//Grid
+
+	// MARK: Grid
 	new Setting('grids',				{category: 'grid', value: true, onChange() {Canvas.buildGrid()}});
 	new Setting('base_grid',			{category: 'grid', value: true, onChange() {Canvas.buildGrid()}});
 	new Setting('large_grid', 			{category: 'grid', value: true, onChange() {Canvas.buildGrid()}});
 	new Setting('full_grid',			{category: 'grid', value: false, onChange() {Canvas.buildGrid()}});
 	new Setting('large_box',			{category: 'grid', value: false, onChange() {Canvas.buildGrid()}});
 	new Setting('large_grid_size',		{category: 'grid', value: 3, type: 'number', min: 0, max: 2000, onChange() {Canvas.buildGrid()}});
-	//new Setting('display_grid',		{category: 'grid', value: false});
 	new Setting('pixel_grid',			{category: 'grid', value: false, onChange(value) {
 		Canvas.updatePixelGrid();
 		UVEditor.vue.pixel_grid = value;
@@ -256,40 +297,29 @@ function setupSettings() {
 	new Setting('ground_plane_double_side',{category: 'grid', value: false, onChange() {
 		Canvas.groundPlaneMaterial.side = this.value ? THREE.DoubleSide : THREE.FrontSide;
 	}});
-	
-	//Snapping
-	new Setting('edit_size',		{category: 'snapping', value: 16, type: 'number', min: 1, max: 8192, onChange() {Canvas.buildGrid()}});
-	new Setting('shift_size', 		{category: 'snapping', value: 64, type: 'number', min: 1, max: 8192});
-	new Setting('ctrl_size',		{category: 'snapping', value: 160, type: 'number', min: 1, max: 8192});
-	new Setting('ctrl_shift_size',	{category: 'snapping', value: 640, type: 'number', min: 1, max: 8192});
-	new Setting('negative_size',	{category: 'snapping', value: false});
-	new Setting('nearest_rectangle_select',{category: 'snapping', value: false});
-	
-	//Defaults
-	new Setting('default_cube_size',				{category: 'defaults', value: 2, type: 'number', min: 0, max: 32});
-	new Setting('autouv',							{category: 'defaults', value: true});
-	new Setting('inherit_parent_color',				{category: 'defaults', value: false});
-	new Setting('create_rename', 					{category: 'defaults', value: false});
-	new Setting('default_path', 					{category: 'defaults', value: false, type: 'click', condition: isApp, icon: 'burst_mode', click: function() { openDefaultTexturePath() }});
-	new Setting('default_bedrock_format',			{category: 'defaults', type: 'select', value: 'entity', options: {
+
+
+	// MARK: Minecraft
+	new Setting('default_path', 				{category: 'minecraft', value: false, type: 'click', condition: isApp, icon: 'burst_mode', click: function() { openDefaultTexturePath() }});
+	new Setting('default_bedrock_format',		{category: 'minecraft', type: 'select', value: 'entity', options: {
 		entity: 'format.bedrock',
 		block: 'format.bedrock_block',
 	}});
-	new Setting('default_java_block_version',		{category: 'defaults', type: 'select', value: 'latest', options: {
+	new Setting('default_java_block_version',	{category: 'minecraft', type: 'select', value: 'latest', options: {
 		latest: 'Latest',
+		'1.21.11': '1.21.11 - 26.2',
 		'1.21.6': '1.21.6 - 1.21.10',
 		'1.9.0': '1.9 - 1.21.5',
 	}});
-	new Setting('animation_snap',					{category: 'defaults', value: 24, type: 'number'});
-	new Setting('default_keyframe_interpolation',	{category: 'defaults', value: 'linear', type: 'select', options: {
-		linear: 'action.keyframe_interpolation.linear',
-		catmullrom: 'action.keyframe_interpolation.catmullrom',
-		bezier: 'action.keyframe_interpolation.bezier',
-		step: 'action.keyframe_interpolation.step',
-	}});
-	new Setting('uniform_keyframe',					{category: 'defaults', value: true});
-	
-	//Dialogs
+	new Setting('modded_entity_integer_size',	{category: 'minecraft', value: true});
+	new Setting('allow_display_slot_mirror', 	{category: 'minecraft', value: false, onChange(value) {
+		// @ts-expect-error
+		DisplayMode.vue.allow_mirroring = value;
+	}})
+	new Setting('display_skin',					{category: 'minecraft', value: false, type: 'click', icon: 'icon-player', click: function() { changeDisplaySkin() }});
+
+
+	// MARK: Dialogs
 	new Setting('new_project_dialog',		{category: 'dialogs', value: true});
 	new Setting('dialog_larger_cubes', 		{category: 'dialogs', value: true, name: tl('message.model_clipping.title'), description: tl('settings.dialog.desc', [tl('message.model_clipping.title')])});
 	new Setting('dialog_rotation_limit', 	{category: 'dialogs', value: true, name: tl('message.rotation_limit.title'), description: tl('settings.dialog.desc', [tl('message.rotation_limit.title')])});
@@ -298,7 +328,8 @@ function setupSettings() {
 	new Setting('dialog_generated_item_model', {category: 'dialogs', value: true, name: tl('message.generated_item_model.title'), description: tl('settings.dialog.desc', [tl('message.generated_item_model.title')])});
 	new Setting('dialog_save_codec',		{category: 'dialogs', value: true, name: tl('message.save_codec_selector.title'), description: tl('settings.dialog.desc', [tl('message.save_codec_selector.title')])});
 	
-	//Application
+
+	// MARK: Application
 	new Setting('recent_projects', {category: 'application', value: 32, max: 256, min: 0, type: 'number', condition: isApp});
 	new Setting('backup_interval', {category: 'application', value: 10, type: 'number', min: 0, condition: isApp});
 	new Setting('backup_retain', {category: 'application', value: 30, type: 'number', min: 0, condition: isApp});
@@ -308,7 +339,7 @@ function setupSettings() {
 	new Setting('hardware_acceleration', {category: 'application', value: true, requires_restart: true, condition: isApp, launch_setting: true});
 	new Setting('native_window_frame', {category: 'application', value: false, requires_restart: true, condition: isApp, launch_setting: true});
 	
-	//Export
+	// MARK: Export
 	new Setting('json_indentation',		{category: 'export', value: 'tabs', type: 'select', options: {
 		tabs: tl('settings.json_indentation.tabs'),
 		spaces_4: tl('settings.json_indentation.spaces_4'),
@@ -341,6 +372,7 @@ function setupSettings() {
 	Blockbench.onUpdateTo('5.0.0', () => {
 		settings.antialiasing_bleed_fix.set(true);
 	})
+
 	// Fail-safe
 	setTimeout(() => {
 		if (Preview.selected && Preview.selected.renderer.capabilities.isWebGL2 == false) {
@@ -349,6 +381,8 @@ function setupSettings() {
 		}
 	}, 4*1000);
 }
+
+// MARK: Profiles
 function setupSettingsProfiles() {
 	if (localStorage.getItem('settings_profiles') != null) {
 		let profiles = JSON.parse(localStorage.getItem('settings_profiles'));
@@ -359,7 +393,7 @@ function setupSettingsProfiles() {
 	}
 	Settings.profile_menu_button = document.getElementById('settings_profiles_header_menu');
 	Settings.profile_menu_button.addEventListener('click', event => {
-		let list = [
+		let list: (CustomMenuItem|'_')[] = [
 			{
 				name: 'generic.none',
 				icon: SettingsProfile.selected ? 'far.fa-circle' : 'far.fa-dot-circle',

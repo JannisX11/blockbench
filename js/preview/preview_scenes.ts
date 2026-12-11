@@ -1,5 +1,6 @@
 
 import { CustomMenuItem } from "../interface/menu";
+import { TransformerModule } from "../modeling/transform/transform_modules";
 import { adjustFromAndToForInflateAndStretch } from "../outliner/types/cube";
 import { compileJSON } from "../util/json";
 import { toSnakeCase } from "../util/util";
@@ -43,7 +44,7 @@ export class PreviewScene {
 	web_config_path?: string
 	fog?: THREE.Fog | THREE.FogExp2
 	cubemap?: THREE.CubeTexture
-	preview_models = [];
+	preview_models: PreviewModel[] = [];
 
 	constructor(id: string, data: PreviewSceneOptions = {}) {
 		PreviewScene.scenes[id] = this;
@@ -113,7 +114,7 @@ export class PreviewScene {
 					model = new PreviewModel(model.id || this.id, model);
 				}
 				return model;
-			})
+			}).filter(m => m instanceof PreviewModel);
 		}
 	}
 	async lazyLoadFromWeb() {
@@ -260,6 +261,7 @@ type PrefabTemplate = PreviewModelCubeTemplate
 export interface PreviewModelOptions {
 	id?: string
 	name?: string
+	internal?: boolean
 	condition?: ConditionResolvable
 	cubes?: PreviewModelCubeTemplate[]
 	prefabs?: Record<string, PrefabTemplate>
@@ -288,6 +290,7 @@ export interface PreviewModelOptions {
 export class PreviewModel implements Deletable {
 	id: string
 	name: string
+	internal: boolean = false;
 	condition: ConditionResolvable
 	model_3d: THREE.Object3D
 	onUpdate?: () => void
@@ -312,6 +315,7 @@ export class PreviewModel implements Deletable {
 		PreviewModel.models[id] = this;
 		this.id = id;
 		this.name = data.name ? tl(data.name) : '';
+		this.internal = data.internal == true;
 		this.condition = data.condition;
 		this.model_3d = new THREE.Object3D();
 		this.onUpdate = data.onUpdate;
@@ -563,45 +567,45 @@ new PreviewModel('studio', {
 			down: {uv: [0, 0, 16, 16]},
 		}},
 		{position: [48, 0, -240], size: [96, 128, 480], faces: {
-			south: {uv: [16.06, 0, 64, 64]},
-			north: {uv: [16.06, 0, 64, 64]}
+			south: {uv: [16.1, 0, 63.9, 64]},
+			north: {uv: [16.1, 0, 63.9, 64]}
 		}},
 		{position: [-48, 0, -240], size: [96, 128, 480], faces: {
-			south: {uv: [16.06, 0, 64, 64]},
-			north: {uv: [16.06, 0, 64, 64]}
+			south: {uv: [16.1, 0, 63.9, 64]},
+			north: {uv: [16.1, 0, 63.9, 64]}
 		}},
 		{position: [-144, 0, -240], size: [96, 128, 480], faces: {
-			south: {uv: [16.06, 0, 64, 64]},
-			north: {uv: [16.06, 0, 64, 64]}
+			south: {uv: [16.1, 0, 63.9, 64]},
+			north: {uv: [16.1, 0, 63.9, 64]}
 		}},
 		{position: [144, 0, -240], size: [96, 128, 480], faces: {
-			south: {uv: [16.06, 0, 64, 64]},
-			north: {uv: [16.06, 0, 64, 64]}
+			south: {uv: [16.1, 0, 63.9, 64]},
+			north: {uv: [16.1, 0, 63.9, 64]}
 		}},
 		{position: [-240, 0, -240], size: [96, 128, 480], faces: {
-			south: {uv: [16.06, 0, 64, 64]},
-			north: {uv: [16.06, 0, 64, 64]}
+			south: {uv: [16.1, 0, 63.9, 64]},
+			north: {uv: [16.1, 0, 63.9, 64]}
 		}},
 
 		{position: [-240, 0, 48], size: [480, 128, 96], faces: {
-			east: {uv: [16.06, 0, 64, 64]},
-			west: {uv: [16.06, 0, 64, 64]}
+			east: {uv: [16.1, 0, 63.9, 64]},
+			west: {uv: [16.1, 0, 63.9, 64]}
 		}},
 		{position: [-240, 0, -48], size: [480, 128, 96], faces: {
-			east: {uv: [16.06, 0, 64, 64]},
-			west: {uv: [16.06, 0, 64, 64]}
+			east: {uv: [16.1, 0, 63.9, 64]},
+			west: {uv: [16.1, 0, 63.9, 64]}
 		}},
 		{position: [-240, 0, -144], size: [480, 128, 96], faces: {
-			east: {uv: [16.06, 0, 64, 64]},
-			west: {uv: [16.06, 0, 64, 64]}
+			east: {uv: [16.1, 0, 63.9, 64]},
+			west: {uv: [16.1, 0, 63.9, 64]}
 		}},
 		{position: [-240, 0, 144], size: [480, 128, 96], faces: {
-			east: {uv: [16.06, 0, 64, 64]},
-			west: {uv: [16.06, 0, 64, 64]}
+			east: {uv: [16.1, 0, 63.9, 64]},
+			west: {uv: [16.1, 0, 63.9, 64]}
 		}},
 		{position: [-240, 0, -240], size: [480, 128, 96], faces: {
-			east: {uv: [16.06, 0, 64, 64]},
-			west: {uv: [16.06, 0, 64, 64]}
+			east: {uv: [16.1, 0, 63.9, 64]},
+			west: {uv: [16.1, 0, 63.9, 64]}
 		}},
 	]
 })
@@ -940,6 +944,31 @@ export const player_preview_model = new PreviewModel('minecraft_player', {
 	]
 })
 
+new PreviewModel('minecraft_crafting_table', {
+	name: 'preview_model.minecraft_crafting_table',
+	texture: './assets/crafting_table.png',
+	texture_size: [32, 32],
+	position: [16, 0, 0],
+	onUpdate() {
+		this.material.color.copy(Canvas.global_light_color);
+	},
+	cubes: [
+		{
+			"position": [-8, 0, -8],
+			"size": [16, 16, 16],
+			"rotation": [0, 0, 0],
+			"faces": {
+				"north": {"uv": [0, 16, 16, 32]},
+				"east": {"uv": [16, 16, 32, 32]},
+				"south": {"uv": [0, 16, 16, 32]},
+				"west": {"uv": [16, 16, 32, 32]},
+				"up": {"uv": [0, 0, 16, 16]},
+				"down": {"uv": [16, 0, 32, 16]}
+			}
+		}
+	]
+})
+
 player_preview_model.updateArmVariant = function(slim) {
 	for (let i = 4; i < 8; i++) {
 		this.model_3d.children[i].visible = !slim;
@@ -1026,12 +1055,15 @@ BARS.defineActions(function() {
 			let list = [];
 			for (let id in PreviewModel.models) {
 				let model = PreviewModel.models[id];
+				if (model.internal) continue;
 				list.push({
 					name: (model.name || id),
 					icon: model.enabled ? 'check_box' : 'check_box_outline_blank',
 					click() {
 						if (!model.enabled) {
 							model.enable();
+							PreviewModel.transform_model = model;
+							Transformer.updateSelection();
 						} else {
 							model.disable();
 						}
@@ -1081,6 +1113,7 @@ new TransformerModule('preview_model', {
 		let {point, axis, angle, event} = context;
 		let channel = Toolbox.selected.animation_channel
 		let value = point[axis];
+		if (axis == 'e' && channel == 'scale') value = point.length();
 		let interval = 1;
 		
 		if (channel == 'rotation') {
@@ -1099,7 +1132,7 @@ new TransformerModule('preview_model', {
 		return value;
 	},
 	onMove(context) {
-		let {point, axis, axis_number, value} = context;
+		let {axis, second_axis, value} = context;
 		let model = PreviewModel.transform_model;
 		let channel = Toolbox.selected.animation_channel
 
@@ -1120,7 +1153,16 @@ new TransformerModule('preview_model', {
 				Math.radToDeg(model.model_3d.rotation.z),
 			];
 		} else {
-			model.model_3d.scale[axis] += difference;
+			if (axis == 'e') {
+				model.model_3d.scale.x += difference;
+				model.model_3d.scale.y += difference;
+				model.model_3d.scale.z += difference;
+			} else {
+				model.model_3d.scale[axis] += difference;
+				if (second_axis) {
+					model.model_3d.scale[second_axis] += difference;
+				}
+			}
 			model_data.scale = model.model_3d.scale.toArray();
 		}
 

@@ -20,6 +20,7 @@ interface UndoAspects {
 	 */
 	textures?: Texture[]
 	texture_order?: boolean
+	texture_groups?: TextureGroup[]
 	/**
 	 * Save which texture is selected
 	 */
@@ -190,6 +191,12 @@ declare class UndoSystem {
 	history: UndoEntry[]
 	index: number
 	current_save?: UndoSave
+	amend_edit_menu?: {
+		node: HTMLElement
+		form: InputForm
+	}
+
+	declare public save: any
 }
 
 /**

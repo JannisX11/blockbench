@@ -1,3 +1,4 @@
+import { definePanels } from "../interface/panels";
 import { markerColors } from "../marker_colors";
 import { clipboard } from "../native_apis";
 import { invertMolang, processMolangReturn } from "../util/molang";
@@ -17,6 +18,9 @@ export class KeyframeDataPoint {
 		let file_value_before = this.file;
 		for (var key in KeyframeDataPoint.properties) {
 			KeyframeDataPoint.properties[key].merge(this, data)
+		}
+		if (isApp && data.file && !PathModule.isAbsolute(data.file)) {
+			this.file = PathModule.resolve(PathModule.dirname(Project.save_path), data.file);
 		}
 		if (isApp && data.file && !file_value_before) {
 			if (this.keyframe.channel == 'sound' && !Timeline.waveforms[this.file]) {
@@ -236,16 +240,20 @@ export class Keyframe {
 	}
 	getBezierLerp(before, after, axis, alpha) {
 		let axis_num = getAxisNumber(axis);
+		function getHandle(kf, vector) {
+			if (kf.interpolation != 'bezier') return 0;
+			return vector[axis_num] || 0;
+		}
 		let val_before = before.calc(axis, 1);
 		let val_after = after.calc(axis, 0);
 		let time_gap = after.time - before.time;
-		let time_handle_before = Math.clamp(before.bezier_right_time[axis_num] || 0, 0, time_gap);
-		let time_handle_after  = Math.clamp(after.bezier_left_time[axis_num]   || 0, -time_gap, 0);
+		let time_handle_before = Math.clamp(getHandle(before, before.bezier_right_time), 0, time_gap);
+		let time_handle_after  = Math.clamp(getHandle(after, after.bezier_left_time), -time_gap, 0);
 		let vectors = [
 			new THREE.Vector2(before.time, val_before),
 
-			new THREE.Vector2(before.time + time_handle_before, val_before + before.bezier_right_value[axis_num] || 0),
-			new THREE.Vector2(after.time  + time_handle_after,  val_after  + after.bezier_left_value[axis_num]   || 0),
+			new THREE.Vector2(before.time + time_handle_before, val_before + getHandle(before, before.bezier_right_value)),
+			new THREE.Vector2(after.time  + time_handle_after,  val_after  + getHandle(after, after.bezier_left_value)),
 
 			new THREE.Vector2(after.time, val_after),
 		];
@@ -290,8 +298,9 @@ export class Keyframe {
 	getFixed(data_point = 0, return_quaternion = true) {
 		if (this.channel === 'rotation') {
 			
-			let fix = this.animator.group.mesh.fix_rotation;
-			let use_quaternions = Format.per_animator_rotation_interpolation ? this.quaternion_interpolation : Format.quaternion_interpolation;
+			let group = this.animator.getGroup ? this.animator.getGroup() : this.animator.group;
+			let fix = group.mesh.fix_rotation;
+			let use_quaternions = Format.per_animator_rotation_interpolation ? this.animator.quaternion_interpolation : Format.quaternion_interpolation;
 			if (use_quaternions) {
 				let euler = new THREE.Euler(
 					Math.degToRad(this.calc('x', data_point)),
@@ -402,12 +411,11 @@ export class Keyframe {
 			return points.length <= 1 ? points[0] : points;
 		}
 	}
-	replaceOthers(save) {
-		var scope = this;
-		var arr = this.animator[this.channel];
-		arr.forEach(kf => {
-			if (kf != scope && Math.abs(kf.time - scope.time) < 0.0001) {
-				save.push(kf);
+	replaceOthers(save_array) {
+		let all = this.animator[this.channel].slice();
+		all.forEach(kf => {
+			if (kf != this && Math.abs(kf.time - this.time) < 0.0001) {
+				save_array.push(kf);
 				kf.remove();
 			}
 		})
@@ -810,6 +818,9 @@ Object.assign(Clipbench, {
 
 				if (data.animator) {
 					var animator = Animation.selected.animators[data.animator];
+					if (!animator && data.animator == 'effects') {
+						animator = Animation.selected.animators.effects = new EffectAnimator(Animation.selected);
+					}
 					if (animator && !Timeline.animators.includes(animator)) {
 						animator.addToTimeline();
 					}
@@ -1075,6 +1086,12 @@ BARS.defineActions(function() {
 			Timeline.selected.forEach((kf) => {
 				if (kf.transform) {
 					kf.interpolation = sel.value;
+					if (kf.interpolation != 'bezier') {
+						Keyframe.properties.bezier_left_time.reset(kf);
+						Keyframe.properties.bezier_left_value.reset(kf);
+						Keyframe.properties.bezier_right_time.reset(kf);
+						Keyframe.properties.bezier_right_value.reset(kf);
+					}
 				}
 			})
 			Undo.finishEdit('Change keyframes interpolation')
@@ -1239,10 +1256,9 @@ BARS.defineActions(function() {
 	})
 	function selectKeyframes(select_condition) {
 		Timeline.selected.empty();
-		Timeline.animators.forEach(animator => {
-			if (animator instanceof BoneAnimator == false) return;
-			channels.forEach(channel => {
-				if (Timeline.vue.channels[channel] !== false && animator[channel] && animator[channel].length) {
+		Timeline.animators.forEach((animator) => {
+			for (let channel in animator.channels) {
+				if (Timeline.vue.channels[channel] !== false && animator[channel]?.length) {
 					animator[channel].forEach(kf => {
 						if (Timeline.vue.channels[kf.channel] === false) return;
 						if (select_condition(kf)) {
@@ -1251,7 +1267,7 @@ BARS.defineActions(function() {
 						}
 					})
 				}
-			})
+			}
 		})
 		updateKeyframeSelection();
 	}
@@ -1287,7 +1303,7 @@ BARS.defineActions(function() {
 	})
 })
 
-Interface.definePanels(function() {
+definePanels(function() {
 	
 	new Panel('keyframe', {
 		icon: 'icon-keyframe',
@@ -1466,7 +1482,7 @@ Interface.definePanels(function() {
 										extensions: ['png'],
 										type: 'Particle Texture',
 										readtype: 'image',
-										startpath: effect.config.preview_texture || path
+										startpath: effect.config.preview_texture || path.replace(/\.json$/i, '')
 									}, function(files) {
 										effect.config.preview_texture = isApp ? files[0].path : files[0].content;
 										effect.config.updateTexture();
@@ -1478,7 +1494,7 @@ Interface.definePanels(function() {
 									extensions: ['png'],
 									type: 'Particle Texture',
 									readtype: 'image',
-									startpath: effect.config.preview_texture || path
+									startpath: effect.config.preview_texture || path.replace(/\.json$/i, '')
 								}, function(files) {
 									effect.config.preview_texture = isApp ? files[0].path : files[0].content;
 									effect.config.updateTexture();

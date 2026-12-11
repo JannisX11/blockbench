@@ -5,6 +5,7 @@ import { clipboard, currentwindow, dialog, fs, ipcRenderer } from "../native_api
 import { invertMolang } from "../util/molang";
 import { ScopeColors } from "../multi_file_editing";
 import { dragHelper } from "../util/drag_helper";
+import { definePanels } from "../interface/panels";
 
 export class AnimationItem {
 	constructor() {}
@@ -169,35 +170,20 @@ export class Animation extends AnimationItem {
 
 		if (!NullObject.all.find(null_object => null_object.ik_target && this.getBoneAnimator(null_object)?.position.length)) return samples;
 
+		let ik_null_objects = NullObjectAnimator.sortByIKDependencies(NullObject.all.filter(node => node.ik_target));
+
 		Timeline.time = 0;
 		while (Timeline.time <= this.length && Timeline.time <= 200) {
 			// Bones
 			Animator.showDefaultPose(true);
 			
-			Group.all.forEach(node => {
-				Animator.resetLastValues();
-				Animator.animations.forEach(animation => {
-					let multiplier = animation.blend_weight ? Math.clamp(Animator.MolangParser.parse(animation.blend_weight), 0, Infinity) : 1;
-					if (animation.playing) {
-						animation.getBoneAnimator(node)?.displayFrame(multiplier);
-					}
-				})
-			})
-			Outliner.elements.forEach(node => {
+			Group.all.concat(Outliner.elements).forEach(node => {
 				if (!node.constructor.animator) return;
 				Animator.resetLastValues();
-				let animator = this.getBoneAnimator(node);
-				if (!animator || !animator.displayIK) return;
 				let multiplier = this.blend_weight ? Math.clamp(Animator.MolangParser.parse(this.blend_weight), 0, Infinity) : 1;
-				animator.displayPosition(animator.interpolate('position'), multiplier);
-				let bone_frame_rotation = animator.displayIK(true);
-				for (let uuid in bone_frame_rotation) {
-					if (!samples[uuid]) samples[uuid] = [];
-					samples[uuid].push(bone_frame_rotation[uuid]);
-				}
+				this.getBoneAnimator(node)?.displayFrame(multiplier);
 			})
-			NullObject.all.forEach(node => {
-				if (!node.ik_target) return;
+			ik_null_objects.forEach(node => {
 				let animator = this.getBoneAnimator(node);
 				if (!animator || !animator.displayIK) return;
 				let bone_frame_rotation = animator.displayIK(true);
@@ -365,34 +351,35 @@ export class Animation extends AnimationItem {
 			}
 		}
 	}
-	getBoneAnimator(group) {
-		if (!group && Group.first_selected) {
-			group = Group.first_selected;
-		} else if (!group && (Outliner.selected[0] && Outliner.selected[0].constructor.animator)) {
-			group = Outliner.selected[0];
-		} else if (!group) {
+	getBoneAnimator(node) {
+		if (!node && Group.first_selected) {
+			node = Group.first_selected;
+		} else if (!node && (Outliner.selected[0] && Outliner.selected[0].constructor.animator)) {
+			node = Outliner.selected[0];
+		} else if (!node) {
 			return;
 		}
-		if (!group.constructor.animator) return;
-		if (group.scope && group.scope != this.scope && Project.getMultiFileRuleset()?.scope_isolated_animations) return;
+		if (!node.constructor.animator) return;
+		if (node.scope && node.scope != this.scope && Project.getMultiFileRuleset()?.scope_isolated_animations) return;
 
-		let uuid = group.uuid;
+		let uuid = node.uuid;
 		if (!this.animators[uuid]) {
 			let match;
 			for (let uuid2 in this.animators) {
+				if (node instanceof Group == false) break;
 				let animator = this.animators[uuid2];
 				if (
-					animator instanceof BoneAnimator &&
-					animator._name && animator._name.toLowerCase() === group.name.toLowerCase() &&
+					animator instanceof BoneAnimator && animator.type == 'bone' &&
+					animator._name && animator._name.toLowerCase() === node.name.toLowerCase() &&
 					!animator.group
 				) {
 					match = animator;
-					match.uuid = group.uuid;
+					match.uuid = node.uuid;
 					this.removeAnimator(uuid2);
 					break;
 				}
 			}
-			this.animators[uuid] = match || new group.constructor.animator(uuid, this);
+			this.animators[uuid] = match || new node.constructor.animator(uuid, this);
 		}
 		return this.animators[uuid];
 	}
@@ -1081,11 +1068,36 @@ BARS.defineActions(function() {
 			let ik_samples = animation.sampleIK(animation.snapping);
 
 			let keyframes = [];
+
+			// Remove IK keyframes to disable IK on baked chains
+			for (let n of NullObject.all) {
+				let target = [...Group.all, ...ArmatureBone.all, ...Locator.all].find(node => node.uuid == n.ik_target);
+				if (!target) continue;
+				let animator = animation.getBoneAnimator(n);
+				let kfs = animator?.keyframes;
+				if (!kfs) continue;
+				keyframes.push(...kfs);
+			}
 			Undo.initEdit({keyframes});
+
+			keyframes.slice().forEach(kf => kf.remove());
+			keyframes.empty();
 			
 			for (let uuid in ik_samples) {
 				let animator = animation.animators[uuid];
-				ik_samples[uuid].forEach(({array}) => {
+				let node = animator.group ?? animator.element;
+				ik_samples[uuid].forEach(({array, euler}) => {
+					if (!node.rotation.allEqual(0)) {
+						let base = Reusable.quat1.setFromEuler(node.scene_object.fix_rotation);
+						let add = Reusable.quat2.setFromEuler(euler);
+						base.premultiply(add);
+						euler.setFromQuaternion(base);
+						array.V3_set(
+							Math.radToDeg(euler.x - node.scene_object.fix_rotation.x),
+							Math.radToDeg(euler.y - node.scene_object.fix_rotation.y),
+							Math.radToDeg(euler.z - node.scene_object.fix_rotation.z)
+						);
+					}
 					array[0] = Math.roundTo(array[0], 4);
 					array[1] = Math.roundTo(array[1], 4);
 					array[2] = Math.roundTo(array[2], 4);
@@ -1103,6 +1115,7 @@ BARS.defineActions(function() {
 				animator.addToTimeline();
 			}
 			
+			Animator.preview();
 			Undo.finishEdit('Bake IK rotations');
 		}
 	})
@@ -1122,7 +1135,9 @@ BARS.defineActions(function() {
 					if (!animation.playing) return;
 					let animator = animation.getBoneAnimator(node);
 					if (!animator) return;
-					let multiplier = animation.blend_weight ? Math.clamp(Animator.MolangParser.parse(animation.blend_weight), 0, Infinity) : 1;
+					let multiplier = (animation.blend_weight && settings.preview_blend_weight.value)
+						? Math.clamp(Animator.MolangParser.parse(animation.blend_weight), 0, Infinity)
+						: 1;
 					
 					if (animator.channels.rotation) {
 						let rotation = animator.interpolate('rotation');
@@ -1671,7 +1686,7 @@ BARS.defineActions(function() {
 })
 
 
-Interface.definePanels(function() {
+definePanels(function() {
 
 	function eventTargetToAnim(target) {
 		let target_node = target;
