@@ -3297,3 +3297,12 @@ span.controller_state_section_info {
 		background-color: var(--color-light);
 	}
 }
+
+
+/* Render Viewport */
+#render_preview_viewport {
+	width: calc(100% - 16px);
+	margin: 8px;
+	aspect-ratio: 4/3;
+	border-radius: 6px;
+}

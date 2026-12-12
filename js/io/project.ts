@@ -63,12 +63,14 @@ export class ModelProject {
 			faces: string[]
 		}
 	}
-	selected_faces: any[]
-	textures: Texture[]
-	selected_texture: Texture | null
-	outliner: OutlinerNode[]
-	animations: BBAnimation[]
-	timeline_animators: []
+	selected_faces: any[];
+	textures: Texture[] = [];
+	selected_texture: Texture | null = null;
+	outliner: OutlinerNode[] = [];
+	animations: BBAnimation[] = [];
+	timeline_animators: [] = [];
+	render_shots: RenderShot[] = [];
+	selected_render_shot: RenderShot | null = null;
 	display_settings: {
 		[slot: string]: {
 			translation: [number, number, number]
@@ -108,7 +110,7 @@ export class ModelProject {
 	selected_groups: any
 	spline_selection: any
 	texture_groups: any
-	collections: Collection[]
+	collections: Collection[] = [];
 	animation_controllers: any
 
 	constructor(options: ModelProjectOptions = {}, uuid?: UUID) {
@@ -172,14 +174,8 @@ export class ModelProject {
 		this.selected_groups = [];
 		this.mesh_selection = {};
 		this.spline_selection = {};
-		this.textures = [];
-		this.selected_texture = null;
 		this.texture_groups = [];
-		this.outliner = [];
-		this.collections = [];
-		this.animations = [];
 		this.animation_controllers = [];
-		this.timeline_animators = [];
 		this.display_settings = {};
 
 		ModelProject.all.push(this);
@@ -341,6 +337,8 @@ export class ModelProject {
 		if (selected_anim) selected_anim.select();
 		// @ts-expect-error
 		Timeline.animators = Timeline.vue.animators = this.timeline_animators;
+
+		Panels.render_shots.vue.render_shots = this.render_shots;
 
 		Panels.variable_placeholders.inside_vue.text = this.variable_placeholders.toString();
 		Panels.variable_placeholders.inside_vue.buttons.replace(this.variable_placeholder_buttons);

@@ -165,9 +165,10 @@
 						v-if="Condition(mode.condition)"
 						v-bind:class="{selected: mode.selected}"
 						v-on:mousedown="mode.select()"
+						:title="mode.show_label == false ? mode.name : ''"
 					>
 						<dynamic-icon :icon="mode.icon"></dynamic-icon>
-						{{ mode.name }}
+						{{ mode.show_label == false ? '' : mode.name }}
 					</li>
 				</ul>
 			</div>

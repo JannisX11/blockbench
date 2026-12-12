@@ -109,6 +109,7 @@
 	"mode.display": "Display",
 	"mode.animate": "Animate",
 	"mode.pose": "Pose",
+	"mode.render": "Render",
 
 	"mode.start.new": "New",
 	"mode.start.recent": "Recent",
@@ -2848,6 +2849,10 @@
 
 	"panel.bone": "Bone",
 	"panel.bone.ik": "Inverse Kinematics (Experimental)",
+	
+	"panel.render_shots": "Render Shots",
+	"panel.shot_properties": "Shots Properties",
+	"panel.render_preview": "Preview",
 
 	"uv_editor.title": "UV Editor",
 	"uv_editor.face_properties": "Face Properties",

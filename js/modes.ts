@@ -11,6 +11,7 @@ interface ModeOptions {
 	id?: string
 	name?: string
 	icon?: IconString
+	show_label?: boolean
 	default_tool?: string
 	selectElements?: boolean
 	category?: string
@@ -33,6 +34,7 @@ export class Mode extends KeybindItem {
 	default_tool?: string
 	selectElements: boolean
 	hidden_node_types: string[]
+	show_label?: boolean
 	hide_toolbars: boolean
 	hide_sidebars: boolean
 	hide_status_bar: boolean
@@ -51,6 +53,7 @@ export class Mode extends KeybindItem {
 		this.name = data.name || tl('mode.'+this.id);
 		this.icon = data.icon || 'video_label';
 		this.selected = false
+		this.show_label = data.show_label;
 
 		this.default_tool = data.default_tool;
 		this.selectElements = data.selectElements !== false
@@ -176,6 +179,7 @@ export const Modes = {
 	edit: false,
 	paint: false,
 	pose: false,
+	render: false,
 	mobileModeMenu(button, event) {
 		let entries = [];
 		for (let id in Modes.options) {
