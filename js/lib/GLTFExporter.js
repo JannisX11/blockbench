@@ -1232,6 +1232,10 @@ GLTFExporter.prototype = {
 
 			var gltfMesh = {};
 
+			let bb_node = OutlinerNode.uuids[mesh.name];
+
+			if (bb_node) gltfMesh.name = bb_node.name;
+
 			var attributes = {};
 			var primitives = [];
 			var targets = [];
