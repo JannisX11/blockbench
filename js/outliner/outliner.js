@@ -360,7 +360,12 @@ export class NodePreviewController extends EventSystem {
 		element.mesh.getWorldPosition(Reusable.vec2);
 		return pointInRectangle(projectPoint(Reusable.vec2), rect_start, rect_end);
 	}
+
+	static ProjectedVerticesCache = new Map();
 }
+Blockbench.on('update_camera_position resize_window finished_edit load_undo_save', () => {
+	NodePreviewController.ProjectedVerticesCache.clear();
+})
 /**
 Standardized outliner node context menu group order
 

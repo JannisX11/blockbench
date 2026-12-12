@@ -1571,26 +1571,46 @@ new NodePreviewController(Cube, {
 	viewportRectangleOverlap(element, {projectPoint, rect_start, rect_end, preview}) {
 		let {mesh} = element;
 		let vector = Reusable.vec2;
-		var adjustedFrom = element.from.slice();
-		var adjustedTo = element.to.slice();
-		adjustFromAndToForInflateAndStretch(adjustedFrom, adjustedTo, element);
 
-		let vertices = [
-			[adjustedFrom[0] , adjustedFrom[1] , adjustedFrom[2] ],
-			[adjustedFrom[0] , adjustedFrom[1] , adjustedTo[2]   ],
-			[adjustedFrom[0] , adjustedTo[1]   , adjustedTo[2]   ],
-			[adjustedFrom[0] , adjustedTo[1]   , adjustedFrom[2] ],
-			[adjustedTo[0]   , adjustedFrom[1] , adjustedFrom[2] ],
-			[adjustedTo[0]   , adjustedFrom[1] , adjustedTo[2]   ],
-			[adjustedTo[0]   , adjustedTo[1]   , adjustedTo[2]   ],
-			[adjustedTo[0]   , adjustedTo[1]   , adjustedFrom[2] ],
-		].map(coords => {
-			coords.V3_subtract(element.origin);
-			vector.fromArray(coords);
-			mesh.localToWorld(vector);
-			return projectPoint(vector);
-		})
-		let is_on_screen = vertices.find(vertex => {
+		let vertices = NodePreviewController.ProjectedVerticesCache.get(element.uuid);
+		if (!vertices) {
+			var adjustedFrom = element.from.slice();
+			var adjustedTo = element.to.slice();
+			adjustFromAndToForInflateAndStretch(adjustedFrom, adjustedTo, element);
+			vertices = [
+				[adjustedFrom[0] , adjustedFrom[1] , adjustedFrom[2] ],
+				[adjustedFrom[0] , adjustedFrom[1] , adjustedTo[2]   ],
+				[adjustedFrom[0] , adjustedTo[1]   , adjustedTo[2]   ],
+				[adjustedFrom[0] , adjustedTo[1]   , adjustedFrom[2] ],
+				[adjustedTo[0]   , adjustedFrom[1] , adjustedFrom[2] ],
+				[adjustedTo[0]   , adjustedFrom[1] , adjustedTo[2]   ],
+				[adjustedTo[0]   , adjustedTo[1]   , adjustedTo[2]   ],
+				[adjustedTo[0]   , adjustedTo[1]   , adjustedFrom[2] ],
+			].map(coords => {
+				coords.V3_subtract(element.origin);
+				vector.fromArray(coords);
+				mesh.localToWorld(vector);
+				return projectPoint(vector);
+			});
+			NodePreviewController.ProjectedVerticesCache.set(element.uuid, vertices);
+		}
+
+		// Min max overlap with rectangle
+		let min = [Infinity, Infinity];
+		let max = [-Infinity, -Infinity];
+		for (let vertex of vertices) {
+			min[0] = Math.min(min[0], vertex[0]);
+			min[1] = Math.min(min[1], vertex[1]);
+			max[0] = Math.max(max[0], vertex[0]);
+			max[1] = Math.max(max[1], vertex[1]);
+		}
+		let no_overlap = (min[0] > rect_end[0] || rect_start[0] > max[0]) ||
+						 (min[1] > rect_end[1] || rect_start[1] > max[1]);
+		if (no_overlap) {
+			return false;
+		}
+
+		let is_on_screen = vertices.some(vertex => {
 			return (vertex[0] >= 0 && vertex[0] <= preview.width
 				 && vertex[1] >= 0 && vertex[1] <= preview.height);
 		})
