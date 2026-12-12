@@ -39,6 +39,7 @@
 /// <reference types="./io" />
 /// <reference types="./native_apis" />
 /// <reference types="./util/VersionUtil" />
+/// <reference types="./three" />
 
 /**
  * Provides access to global Javascript/DOM variables that are overwritten by Blockbench's own variables

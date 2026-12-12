@@ -1724,7 +1724,7 @@ new NodePreviewController(SplineMesh, {
         var mesh = new THREE.Mesh(new THREE.BufferGeometry(1, 1, 1), Canvas.emptyMaterials[0]);
         Project.nodes_3d[element.uuid] = mesh;
         mesh.name = element.uuid;
-        mesh.type = element.type;
+        mesh.userData.type = element.type;
         mesh.isElement = true;
 
         mesh.geometry.setAttribute('highlight', new THREE.BufferAttribute(new Uint8Array(24), 1));

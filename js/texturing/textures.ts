@@ -190,7 +190,7 @@ export class Texture {
 	height: number = 0;
 	uv_width: number = 0;
 	uv_height: number = 0;
-	currentFrame: number
+	currentFrame: number = 0;
 	saved: boolean = true;
 	/**
 	 * If true, the texture is loaded internally. If false, the texture is loaded directly from a file
@@ -273,12 +273,12 @@ export class Texture {
 
 		let mat = new THREE.ShaderMaterial({
 			uniforms: {
-				map: {type: 't', value: tex},
-				SHADE: {type: 'bool', value: settings.shading.value},
-				LIGHTCOLOR: {type: 'vec3', value: new THREE.Color().copy(Canvas.global_light_color).multiplyScalar(settings.brightness.value as number / 50)},
-				LIGHTSIDE: {type: 'int', value: Canvas.global_light_side},
-				EMISSIVE: {type: 'bool', value: this.render_mode == 'emissive'}
-			} as any, // TODO: Check why types throw error
+				map: {value: tex},
+				SHADE: {value: settings.shading.value},
+				LIGHTCOLOR: {value: new THREE.Color().copy(Canvas.global_light_color).multiplyScalar(settings.brightness.value as number / 50)},
+				LIGHTSIDE: {value: Canvas.global_light_side},
+				EMISSIVE: {value: this.render_mode == 'emissive'}
+			},
 			vertexShader: prepareShader(VertShader),
 			fragmentShader: prepareShader(FragShader),
 			blending: this.render_mode == 'additive' ? THREE.AdditiveBlending : THREE.NormalBlending,
@@ -294,7 +294,8 @@ export class Texture {
 		let size_control: {old_width?: number, old_height?: number} = {};
 
 		this.img.onload = () => {
-			let dimensions_changed = tex.width !== img.naturalWidth || tex.height !== img.naturalHeight;
+			const dimensions_changed = tex.userData.old_width !== img.naturalWidth ||
+				tex.userData.old_height !== img.naturalHeight;
 			if (self.width && dimensions_changed) {
 				tex = new THREE.Texture(this.canvas);
 				tex.magFilter = mat.map.magFilter;
@@ -308,8 +309,11 @@ export class Texture {
 			}
 			tex.needsUpdate = true;
 
-			self.width = tex.width = img.naturalWidth;
-			self.height = tex.height = img.naturalHeight;
+			self.width = img.naturalWidth;
+			self.height = img.naturalHeight;
+			tex.userData.old_width = img.naturalWidth;
+			tex.userData.old_height = img.naturalHeight;
+
 			if (self.selection) self.selection.changeSize(self.width, self.height);
 			if (img.naturalWidth > 16384 || img.naturalHeight > 16384) {
 				self.error = 2;
@@ -957,7 +961,7 @@ export class Texture {
 		mat.map.wrapS = mat.map.wrapT = wrap;
 
 		// Map
-		mat.map.needsUpdate = true;
+		// mat.map.needsUpdate = true;
 
 		// PBR material
 		if (this.group && (this.pbr_channel == 'mer' || this.pbr_channel == 'height') && this.getGroup()?.is_material && BarItems.view_mode.value == 'material') {
@@ -1908,7 +1912,7 @@ export class Texture {
 		return mcmeta;
 	}
 	getAnimationFrameIndices(): MCMetaJSON["animation"]["frames"] {
-		let frame_count = this.frameCount;
+		let frame_count = this.frameCount || 1;
 		if (this.frame_order_type == 'backwards') {
 			return Array(frame_count).fill(1).map((v, i) => frame_count - 1 - i);
 

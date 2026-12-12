@@ -170,7 +170,7 @@ declare namespace Canvas {
 	/**
 	 * Returns the three.js render sides based on the current settings and state
 	 */
-	function getRenderSide(texture?: Texture): number
+	function getRenderSide(texture?: Texture): THREE.Side
 	/**
 	 * Update render sides of all materials
 	 */

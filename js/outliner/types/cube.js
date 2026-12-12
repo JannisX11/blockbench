@@ -1146,7 +1146,7 @@ new NodePreviewController(Cube, {
 		let mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), Canvas.emptyMaterials[0]);
 		Project.nodes_3d[element.uuid] = mesh;
 		mesh.name = element.uuid;
-		mesh.type = 'cube';
+		mesh.userData.type = 'cube';
 		mesh.isElement = true;
 		mesh.visible = element.visibility;
 		mesh.rotation.order = Format.euler_order

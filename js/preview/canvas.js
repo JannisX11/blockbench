@@ -85,8 +85,8 @@ export const Canvas = {
 	monochromaticSolidMaterial: (function() {
 		return new THREE.ShaderMaterial({
 			uniforms: {
-				SHADE: {type: 'bool', value: settings.shading.value},
-				BRIGHTNESS: {type: 'bool', value: settings.brightness.value / 50},
+				SHADE: {value: settings.shading.value},
+				BRIGHTNESS: {value: settings.brightness.value / 50},
 				base: {value: gizmo_colors.solid}
 			},
 			vertexShader: prepareShader(SolidMaterialVertShader),
@@ -97,7 +97,7 @@ export const Canvas = {
 	normalHelperMaterial: (function() {
 		return new THREE.ShaderMaterial({
 			uniforms: {
-				SHADE: {type: 'bool', value: settings.shading.value}
+				SHADE: {value: settings.shading.value}
 			},
 			vertexShader: prepareShader(DirectionHelperVertShader),
 			fragmentShader: prepareShader(DirectionHelperFragShader),
@@ -125,9 +125,9 @@ export const Canvas = {
 
 		return new THREE.ShaderMaterial({
 			uniforms: {
-				map: {type: 't', value: tex},
-				SHADE: {type: 'bool', value: settings.shading.value},
-				DENSITY: {type: 'float', value: 4}
+				map: {value: tex},
+				SHADE: {value: settings.shading.value},
+				DENSITY: {value: 4}
 			},
 			vertexShader: prepareShader(UVHelperVertShader),
 			fragmentShader: prepareShader(UVHelperFragShader),
@@ -159,8 +159,8 @@ export const Canvas = {
 
 			// Define uniforms that all marker colored shaders share
 			let commonUniforms = {
-				SHADE: {type: 'bool', value: settings.shading.value},
-				BRIGHTNESS: {type: 'bool', value: settings.brightness.value / 50},
+				SHADE: {value: settings.shading.value},
+				BRIGHTNESS: {value: settings.brightness.value / 50},
 				base: {value: new THREE.Color().set(color.pastel)}
 			}
 
@@ -364,8 +364,9 @@ export const Canvas = {
 		Canvas.updateLayeredTextures();
 		Canvas.scene.remove(lights);
 		let settings_brightness = settings.brightness.value/50;
-		Sun.intensity = settings_brightness;
+		Sun.intensity = settings_brightness * Math.PI;
 		let view_mode = window.BarItems ? BarItems.view_mode?.value : 'textured';
+		Canvas.sun = Sun;
 	
 		lights.add(Sun);
 		if (view_mode == 'material') {
@@ -375,7 +376,7 @@ export const Canvas = {
 				Canvas.material_light = light = new THREE.DirectionalLight();
 			}
 			light.color.copy(Canvas.global_light_color);
-			light.intensity = 0.7 * settings_brightness;
+			light.intensity = 0.7 * settings_brightness * Math.PI;
 	
 			Canvas.scene.add(light);
 			switch (Canvas.global_light_side) {
@@ -406,24 +407,37 @@ export const Canvas = {
 			if (Canvas.material_light) {
 				Canvas.scene.remove(Canvas.material_light);
 			}
-			Texture.all.forEach(tex => {
-				let material = tex.getMaterial();
+			function updateShaderMaterial(material) {
 				if (!material.uniforms) return;
 				material.uniforms.SHADE.value = settings.shading.value;
-				material.uniforms.LIGHTCOLOR.value.copy(Canvas.global_light_color).multiplyScalar(settings.brightness.value / 50);
+				material.uniforms.LIGHTCOLOR.value.copy(Canvas.global_light_color).multiplyScalar(settings_brightness);
 				material.uniforms.LIGHTSIDE.value = Canvas.global_light_side;
+			}
+			Texture.all.forEach(tex => {
+				let material = tex.getMaterial();
+				updateShaderMaterial(material);
 			})
+			for (let id in PreviewModel.models) {
+				let model = PreviewModel.models[id];
+				if (model.material) updateShaderMaterial(model.material);
+			}
+			for (let key in displayReferenceObjects.refmodels)  {
+				let material = displayReferenceObjects.refmodels[key].material;
+				if (!material) continue;
+				if (material.uniforms?.SHADE) material.uniforms.SHADE.value = settings.shading.value;
+				if (material.uniforms?.BRIGHTNESS) material.uniforms.BRIGHTNESS.value = settings_brightness;
+			}
 			Canvas.emptyMaterials.forEach(material => {
 				material.uniforms.SHADE.value = settings.shading.value;
-				material.uniforms.BRIGHTNESS.value = settings.brightness.value / 50;
+				material.uniforms.BRIGHTNESS.value = settings_brightness;
 			})
 			Canvas.coloredSolidMaterials.forEach(material => {
 				material.uniforms.SHADE.value = settings.shading.value;
-				material.uniforms.BRIGHTNESS.value = settings.brightness.value / 50;
+				material.uniforms.BRIGHTNESS.value = settings_brightness;
 			})
 		}
 		Canvas.monochromaticSolidMaterial.uniforms.SHADE.value = settings.shading.value;
-		Canvas.monochromaticSolidMaterial.uniforms.BRIGHTNESS.value = settings.brightness.value / 50;
+		Canvas.monochromaticSolidMaterial.uniforms.BRIGHTNESS.value = settings_brightness;
 		Canvas.uvHelperMaterial.uniforms.SHADE.value = settings.shading.value;
 		Canvas.normalHelperMaterial.uniforms.SHADE.value = settings.shading.value;
 		for (let key in displayReferenceObjects.refmodels) {
@@ -806,10 +820,10 @@ export const Canvas = {
 		if (Canvas.layered_material && !layers) return Canvas.layered_material;
 		// https://codepen.io/Fyrestar/pen/YmpXYr
 		var uniforms = {
-			SHADE: {type: 'bool', value: settings.shading.value},
-			t0: {type: 't', value: null},
-			t1: {type: 't', value: null},
-			t2: {type: 't', value: null}
+			SHADE: {value: settings.shading.value},
+			t0: {value: null},
+			t1: {value: null},
+			t2: {value: null}
 		};
 		let i = 0;
 		if (layers instanceof Array == false) layers = Texture.all;
@@ -929,11 +943,14 @@ export function initCanvas() {
 
 	Canvas.updateMarkerColorMaterials();
 
+	// For "Physically Correct Lighting" in newer three.js versions
+	let light_factor = Math.PI;
+
 	//Light
 	Sun = new THREE.AmbientLight( 0xffffff );
 	Sun.name = 'sun'
 	Canvas.scene.add(Sun);
-	Sun.intensity = 0.5
+	Sun.intensity = 0.5 * light_factor;
 
 	lights = new THREE.Object3D()
 	lights.name = 'lights'
@@ -944,14 +961,14 @@ export function initCanvas() {
 	lights.top.position.set(0, 100, 0)
 	lights.add(lights.top);
 	
-	lights.top.intensity = 0.46
+	lights.top.intensity = 0.46 * light_factor;
 	
 	lights.bottom = new THREE.DirectionalLight();
 	lights.bottom.name = 'light_bottom'
 	lights.bottom.position.set(0, -100, 0)
 	lights.add(lights.bottom);
 	
-	lights.bottom.intensity = -0.02
+	lights.bottom.intensity = -0.02 * light_factor;
 
 	lights.north = new THREE.DirectionalLight();
 	lights.north.name = 'light_north'
@@ -963,7 +980,7 @@ export function initCanvas() {
 	lights.south.position.set(0, 0, 100)
 	lights.add(lights.south);
 
-	lights.north.intensity = lights.south.intensity = 0.3
+	lights.north.intensity = lights.south.intensity = 0.3 * light_factor;
 
 	lights.west = new THREE.DirectionalLight();
 	lights.west.name = 'light_west'
@@ -975,7 +992,7 @@ export function initCanvas() {
 	lights.east.position.set(100, 0, 0)
 	lights.add(lights.east);
 
-	lights.west.intensity = lights.east.intensity = 0.1
+	lights.west.intensity = lights.east.intensity = 0.1 * light_factor;
 
 	Canvas.updateShading()
 
