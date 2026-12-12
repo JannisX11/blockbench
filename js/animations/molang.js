@@ -1,128 +1,130 @@
 import { isStringNumber } from "../util/math_util"
-import { EffectAnimator } from "./timeline_animators"
 
-Animator.MolangParser.context = {}
-Animator.MolangParser.global_variables = {
-	true: 1,
-	false: 0,
-	get 'query.delta_time'() {
-		let time = (performance.now() - Timeline.last_frame_timecode) / 1000
-		if (time < 0) time += 1
-		return Math.clamp(time, 0, 0.1)
-	},
-	get 'query.anim_time'() {
-		return Animator.MolangParser.context.animation
-			? Animator.MolangParser.context.animation.time
-			: Timeline.time
-	},
-	get 'query.life_time'() {
-		return Timeline.time
-	},
-	get 'query.time_stamp'() {
-		return Math.floor(Timeline.time * 20);
-	},
-	get 'query.all_animations_finished'() {
-		if (AnimationController.selected?.selected_state) {
-			let state = AnimationController.selected?.selected_state
-			let state_time = state.getStateTime()
-			let all_finished = state.animations.allAre((a) => {
-				let animation = Animation.all.find((anim) => anim.uuid == a.animation)
-				return !animation || state_time > animation.length
-			})
-			return all_finished ? 1 : 0
-		}
-		return 0
-	},
-	get 'query.state_time'() {
-		if (AnimationController.selected?.selected_state) {
-			AnimationController.selected.selected_state.getStateTime();
-		}
-		return Timeline.time
-	},
-	get 'query.any_animation_finished'() {
-		if (AnimationController.selected?.selected_state) {
-			let state = AnimationController.selected?.selected_state
-			let state_time = state.getStateTime()
-			let finished_anim = state.animations.find((a) => {
-				let animation = Animation.all.find((anim) => anim.uuid == a.animation)
-				return animation && state_time > animation.length
-			})
-			return finished_anim ? 1 : 0
-		}
-		return 0
-	},
-	'query.camera_rotation'(axis) {
-		let val = cameraTargetToRotation(
-			Preview.selected.camera.position.toArray(),
-			Preview.selected.controls.target.toArray()
-		)[axis ? 0 : 1]
-		if (axis == 0) val *= -1
-		return val
-	},
-	'query.rotation_to_camera'(axis) {
-		let val = cameraTargetToRotation([0, 0, 0], Preview.selected.camera.position.toArray())[
-			axis ? 0 : 1
-		]
-		if (axis == 0) val *= -1
-		return val
-	},
-	get 'query.distance_from_camera'() {
-		return Preview.selected.camera.position.length() / Format.block_size
-	},
-	'query.lod_index'(indices) {
-		indices.sort((a, b) => a - b)
-		let distance = Preview.selected.camera.position.length() / Format.block_size
-		let index = indices.length
-		indices.forEachReverse((val, i) => {
-			if (distance < val) index = i
-		})
-		return index
-	},
-	'query.camera_distance_range_lerp'(a, b) {
-		let distance = Preview.selected.camera.position.length() / Format.block_size
-		return Math.clamp(Math.getLerp(a, b, distance), 0, 1)
-	},
-	get 'query.is_first_person'() {
-		return Project.bedrock_animation_mode == 'attachable_first' ? 1 : 0
-	},
-	get 'context.is_first_person'() {
-		return Project.bedrock_animation_mode == 'attachable_first' ? 1 : 0
-	},
-	'query.get_default_bone_pivot'(bone_name, axis) {
-		let group = Group.all.find(g => g.name.toLowerCase() == bone_name);
-		if (group && axis >= 0 && axis < 3) {
-			let value = group.origin[axis] ?? 0;
-			if (axis == 0) value *= -1;
-			return value;
-		}
-	},
-	get time() {
-		return Timeline.time
-	},
-}
-const variable_fallbacks = {
-	'query.model_scale': 1/16,
-};
-Animator.MolangParser.variableHandler = function (variable, variables, args) {
-	let variable_with_args = args?.length && `${variable}(${args.map(arg => isStringNumber(arg) ? arg : "'"+arg+"'").join(',')})`;
 
-	const val = Animator.global_variable_lines[variable] ?? Animator.global_variable_lines[variable_with_args];
-	if (val === undefined) {
-		if (variable_fallbacks[variable] != undefined) return variable_fallbacks[variable];
-		return;
+export function setupMolangParser(molang_parser) {
+	molang_parser.context = {}
+	molang_parser.global_variables = {
+		true: 1,
+		false: 0,
+		get 'query.delta_time'() {
+			let time = (performance.now() - Timeline.last_frame_timecode) / 1000
+			if (time < 0) time += 1
+			return Math.clamp(time, 0, 0.1)
+		},
+		get 'query.anim_time'() {
+			return molang_parser.context.animation
+				? molang_parser.context.animation.time
+				: Timeline.time
+		},
+		get 'query.life_time'() {
+			return Timeline.time
+		},
+		get 'query.time_stamp'() {
+			return Math.floor(Timeline.time * 20);
+		},
+		get 'query.all_animations_finished'() {
+			if (AnimationController.selected?.selected_state) {
+				let state = AnimationController.selected?.selected_state
+				let state_time = state.getStateTime()
+				let all_finished = state.animations.allAre((a) => {
+					let animation = Animation.all.find((anim) => anim.uuid == a.animation)
+					return !animation || state_time > animation.length
+				})
+				return all_finished ? 1 : 0
+			}
+			return 0
+		},
+		get 'query.state_time'() {
+			if (AnimationController.selected?.selected_state) {
+				AnimationController.selected.selected_state.getStateTime();
+			}
+			return Timeline.time
+		},
+		get 'query.any_animation_finished'() {
+			if (AnimationController.selected?.selected_state) {
+				let state = AnimationController.selected?.selected_state
+				let state_time = state.getStateTime()
+				let finished_anim = state.animations.find((a) => {
+					let animation = Animation.all.find((anim) => anim.uuid == a.animation)
+					return animation && state_time > animation.length
+				})
+				return finished_anim ? 1 : 0
+			}
+			return 0
+		},
+		'query.camera_rotation'(axis) {
+			let val = cameraTargetToRotation(
+				Preview.selected.camera.position.toArray(),
+				Preview.selected.controls.target.toArray()
+			)[axis ? 0 : 1]
+			if (axis == 0) val *= -1
+			return val
+		},
+		'query.rotation_to_camera'(axis) {
+			let val = cameraTargetToRotation([0, 0, 0], Preview.selected.camera.position.toArray())[
+				axis ? 0 : 1
+			]
+			if (axis == 0) val *= -1
+			return val
+		},
+		get 'query.distance_from_camera'() {
+			return Preview.selected.camera.position.length() / Format.block_size
+		},
+		'query.lod_index'(indices) {
+			indices.sort((a, b) => a - b)
+			let distance = Preview.selected.camera.position.length() / Format.block_size
+			let index = indices.length
+			indices.forEachReverse((val, i) => {
+				if (distance < val) index = i
+			})
+			return index
+		},
+		'query.camera_distance_range_lerp'(a, b) {
+			let distance = Preview.selected.camera.position.length() / Format.block_size
+			return Math.clamp(Math.getLerp(a, b, distance), 0, 1)
+		},
+		get 'query.is_first_person'() {
+			return Project.bedrock_animation_mode == 'attachable_first' ? 1 : 0
+		},
+		get 'context.is_first_person'() {
+			return Project.bedrock_animation_mode == 'attachable_first' ? 1 : 0
+		},
+		'query.get_default_bone_pivot'(bone_name, axis) {
+			let group = Group.all.find(g => g.name.toLowerCase() == bone_name);
+			if (group && axis >= 0 && axis < 3) {
+				let value = group.origin[axis] ?? 0;
+				if (axis == 0) value *= -1;
+				return value;
+			}
+		},
+		get time() {
+			return Timeline.time
+		},
 	}
+	const variable_fallbacks = {
+		'query.model_scale': 1/16,
+	};
+	molang_parser.variableHandler = function (variable, variables, args) {
+		let variable_with_args = args?.length && `${variable}(${args.map(arg => isStringNumber(arg) ? arg : "'"+arg+"'").join(',')})`;
 
-	if (val.match(/^(slider|toggle|impulse)\(/)) {
-		let [type, content] = val.substring(0, val.lastIndexOf(')')).split(/\(/)
-		let [id] = content.split(/\(|, */)
-		id = id.replace(/['"]/g, '')
+		const val = Animator.global_variable_lines[variable] ?? Animator.global_variable_lines[variable_with_args];
+		if (val === undefined) {
+			if (variable_fallbacks[variable] != undefined) return variable_fallbacks[variable];
+			return;
+		}
 
-		let button = Panels.variable_placeholders.inside_vue.buttons.find(
-			(b) => b.id === id && b.type == type
-		)
-		return button ? parseFloat(button.value) : 0
-	} else {
-		return val[0] == `'` ? val : Animator.MolangParser.parse(val, variables)
+		if (val.match(/^(slider|toggle|impulse)\(/)) {
+			let [type, content] = val.substring(0, val.lastIndexOf(')')).split(/\(/)
+			let [id] = content.split(/\(|, */)
+			id = id.replace(/['"]/g, '')
+
+			let button = Panels.variable_placeholders.inside_vue.buttons.find(
+				(b) => b.id === id && b.type == type
+			)
+			return button ? parseFloat(button.value) : 0
+		} else {
+			return val[0] == `'` ? val : molang_parser.parse(val, variables)
+		}
 	}
 }
 
@@ -241,7 +243,7 @@ new ValidatorCheck('molang_syntax', {
 			if (
 				clear_string.endsWith(';') &&
 				!clear_string.includes('return ') &&
-				!(instance instanceof Keyframe && instance.animator instanceof EffectAnimator)
+				!(instance instanceof Keyframe && instance.animator.type == 'effect')
 			) {
 				issues.push('Complex expression with no return value. Remove the semicolon or add a return statement')
 			}

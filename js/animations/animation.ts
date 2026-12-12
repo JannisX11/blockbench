@@ -1,27 +1,74 @@
 import { Blockbench } from "../api";
 import { Filesystem } from "../file_system";
 import { openMolangEditor } from "./molang_editor";
-import { clipboard, currentwindow, dialog, fs, ipcRenderer } from "../native_apis";
-import { invertMolang } from "../util/molang";
+import { clipboard, fs, ipcRenderer } from "../native_apis";
 import { ScopeColors } from "../multi_file_editing";
 import { dragHelper } from "../util/drag_helper";
 import { definePanels } from "../interface/panels";
+import { InputFormConfig } from "../interface/form";
+import { TimelineMarkerData } from "./timeline_marker";
+import { MolangAutocomplete } from "./molang";
+import { AnimationItem } from "./animation_item";
 
-export class AnimationItem {
-	constructor() {}
-	getShortName() {
-		if (typeof Project.BedrockEntityManager?.client_entity?.description?.animations == 'object') {
-			let {animations} = Project.BedrockEntityManager.client_entity.description;
-			for (let key in animations) {
-				if (animations[key] == this.name) return key;
-			}
-		}
-		return this.name.split(/\./).last();
-	}
+type PlayingState = boolean | 'locked';
+interface AnimationOptions {
+	name?: string
+	uuid?: string
+	path?: string
+	loop?: 'once' | 'hold' | 'loop'
+	override?: boolean
+	saved?: boolean
+	anim_time_update?: string
+	blend_weight?: string
+	length?: number
+	snapping?: number
+	animators?: any
+	saved_name?: string
+	group_name?: string
+	selected?: boolean
+	markers?: TimelineMarkerData[]
+	scope?: number
+	bones?: any
+	start_delay?: string
+	loop_delay?: string
 }
+
+/**
+ * Animation class
+ *
+ * `BBAnimation` is an alias for `Animation`. Blockbench's Animation class conflicts with libdom's {@link Animation} type with its own `Animation` Class, but TypeScript doesn't include a way to overwrite UMD global types.
+ * 
+ * You can use `BBAnimation` to get around the Typescript conflict, or use `Animation`.
+ */
 export class Animation extends AnimationItem {
-	constructor(data) {
-		super(data);
+	loop: 'once' | 'hold' | 'loop'
+	override: boolean
+	anim_time_update: string
+	blend_weight: string
+	length: number
+	snapping: number
+	loop_delay: string
+	start_delay: string
+	playing: PlayingState
+	saved: boolean
+	scope: number
+	group_name: string
+
+	effects?: EffectAnimator
+
+	markers: TimelineMarker[]
+	animators: {
+		[id: string]: GeneralAnimator
+	}
+	saved_name?: string
+	selected: boolean
+	type: string
+	menu: Menu
+	file_menu: Menu
+	group_menu: Menu
+
+	constructor(data: AnimationOptions) {
+		super();
 		this.name = '';
 		this.uuid = guid()
 		this.loop = 'once';
@@ -30,7 +77,7 @@ export class Animation extends AnimationItem {
 		this.selected = false;
 		this.length = 0;
 		this.path = '';
-		this.snapping = Math.clamp(settings.animation_snap.value, 10, 500);
+		this.snapping = Math.clamp(settings.animation_snap.value as number, 10, 500);
 		this.animators = {};
 		this.markers = [];
 		this.type = 'animation';
@@ -47,7 +94,7 @@ export class Animation extends AnimationItem {
 			this.setScopeFromAnimators();
 		}
 	}
-	extend(data) {
+	extend(data?: AnimationOptions): this {
 		for (var key in Animation.properties) {
 			Animation.properties[key].merge(this, data)
 		}
@@ -88,12 +135,12 @@ export class Animation extends AnimationItem {
 						let element;
 						if (!uuid) {
 							let lowercase_name = key.toLowerCase();
-							element = Outliner.elements.find(element2 => element2.constructor.animator && element2.name.toLowerCase() == lowercase_name)
+							element = Outliner.elements.find(element2 => element2.animator_class && element2.name.toLowerCase() == lowercase_name)
 							uuid = element ? element.uuid : guid();
 						}
-						if (!element) element = Outliner.elements.find(element => element.constructor.animator && element.uuid == uuid);
+						if (!element) element = Outliner.elements.find(element => element.animator_class && element.uuid == uuid);
 						if (element) {
-							animator = this.animators[uuid] = new element.constructor.animator(uuid, this, animator_blueprint.name);
+							animator = this.animators[uuid] = new element.animator_class(uuid, this, animator_blueprint.name);
 						}
 						if (animator) {
 							animator.extend(animator_blueprint);
@@ -134,8 +181,8 @@ export class Animation extends AnimationItem {
 		}
 		return this;
 	}
-	getUndoCopy(options = 0, save) {
-		let copy = {
+	getUndoCopy(options = {}): AnimationOptions {
+		let copy: AnimationOptions = {
 			uuid: this.uuid,
 			name: this.name,
 			loop: this.loop,
@@ -159,11 +206,15 @@ export class Animation extends AnimationItem {
 		}
 		return copy;
 	}
+	/**
+	 * Compiles the JSON tree of the animation for the Minecraft Bedrock Edition animation format.
+	 * @deprecated
+	 */
 	compileBedrockAnimation() {
 		console.warn('"Animation.compileBedrockAnimation" is deprecated')
 		return AnimationCodec.codecs.bedrock.compileAnimation(this)
 	}
-	sampleIK(sample_rate = settings.animation_sample_rate.value) {
+	sampleIK(sample_rate: number = settings.animation_sample_rate.value as number) {
 		let interval = 1 / Math.clamp(sample_rate, 1, 144);
 		let last_time = Timeline.time;
 		let samples = {};
@@ -177,8 +228,8 @@ export class Animation extends AnimationItem {
 			// Bones
 			Animator.showDefaultPose(true);
 			
-			Group.all.concat(Outliner.elements).forEach(node => {
-				if (!node.constructor.animator) return;
+			(Group.all as OutlinerNode[]).concat(Outliner.elements).forEach(node => {
+				if (!node.animator_class) return;
 				Animator.resetLastValues();
 				let multiplier = this.blend_weight ? Math.clamp(Animator.MolangParser.parse(this.blend_weight), 0, Infinity) : 1;
 				this.getBoneAnimator(node)?.displayFrame(multiplier);
@@ -204,14 +255,14 @@ export class Animation extends AnimationItem {
 		}
 		return samples;
 	}
-	save() {
+	save(): this {
 		AnimationCodec.getCodec(this).saveAnimation?.(this);
 		return this;
 	}
-	select() {
+	select(): this {
 		let previous_animation = Animation.selected;
 		if (this == Animation.selected) return;
-		AnimationItem.all.forEach((a) => {
+		AnimationItem.all.forEach((a: Animation | AnimationController) => {
 			a.selected = false;
 			if (a.playing == true) a.playing = false;
 		})
@@ -223,8 +274,8 @@ export class Animation extends AnimationItem {
 			return key;
 		});
 		Timeline.clear();
-		Timeline.vue._data.markers = this.markers;
-		Timeline.vue._data.animation_length = this.length;
+		Timeline.vue.$data.markers = this.markers;
+		Timeline.vue.$data.animation_length = this.length;
 		Timeline.setTime(Timeline.time % this.length);
 		Animator.MolangParser.resetVariables();
 		this.selected = true;
@@ -237,7 +288,7 @@ export class Animation extends AnimationItem {
 			this.getBoneAnimator(group);
 		})
 		Outliner.elements.forEach(element => {
-			if (!element.constructor.animator) return;
+			if (!element.animator_class) return;
 			this.getBoneAnimator(element);
 		})
 
@@ -246,7 +297,9 @@ export class Animation extends AnimationItem {
 				let animator = this.animators[key];
 				if (animator) {
 					animator.addToTimeline();
-					if (selected_animator_key == key) animator.select(false);
+					if (selected_animator_key == key) {
+						animator instanceof BoneAnimator ? animator.select(false) : animator.select();
+					}
 				}
 			});
 		}
@@ -263,11 +316,11 @@ export class Animation extends AnimationItem {
 		this.select();
 		Undo.finishSelection('Select animation')
 	}
-	setLength(len = this.length) {
+	setLength(len: number = this.length) {
 		this.length = 0;
 		this.length = limitNumber(len, this.getMaxLength(), 1e4);
 		if (Animation.selected == this) {
-			Timeline.vue._data.animation_length = this.length;
+			Timeline.vue.$data.animation_length = this.length;
 			BarItems.slider_animation_length.update()
 		}
 	}
@@ -280,17 +333,17 @@ export class Animation extends AnimationItem {
 			return Math.min(Timeline.time, this.length);
 		}
 	}
-	createUniqueName(arr) {
-		var others = Animator.animations.slice();
-		if (arr && arr.length) {
-			arr.forEach(g => {
+	createUniqueName(references?: Animation[]): false | string {
+		let others = Animator.animations.slice();
+		if (references && references.length) {
+			references.forEach(g => {
 				others.safePush(g)
 			})
 		}
 		others = others.filter(a => a.path == this.path);
-		var name = this.name.replace(/\d+$/, '');
+		let name = this.name.replace(/\d+$/, '');
 		const check = (n) => {
-			for (var i = 0; i < others.length; i++) {
+			for (let i = 0; i < others.length; i++) {
 				if (others[i] !== this && others[i].name == n) return false;
 			}
 			return true;
@@ -298,7 +351,7 @@ export class Animation extends AnimationItem {
 		if (check(this.name)) {
 			return this.name;
 		}
-		for (var num = 2; num < 8e2; num++) {
+		for (let num = 2; num < 8e2; num++) {
 			if (check(name+num)) {
 				this.name = name+num;
 				return this.name;
@@ -306,7 +359,7 @@ export class Animation extends AnimationItem {
 		}
 		return false;
 	}
-	rename() {
+	rename(): this {
 		Blockbench.textPrompt('generic.rename', this.name, (name) => {
 			if (name && name !== this.name) {
 				Undo.initEdit({animations: [this]});
@@ -317,7 +370,7 @@ export class Animation extends AnimationItem {
 		})
 		return this;
 	}
-	togglePlayingState(state) {
+	togglePlayingState(state: PlayingState): PlayingState {
 		if (!this.selected) {
 			if (state !== undefined) {
 				this.playing = state;
@@ -336,12 +389,12 @@ export class Animation extends AnimationItem {
 		}
 		return this.playing;
 	}
-	showContextMenu(event) {
+	showContextMenu(event: PointerEvent) {
 		this.select();
 		this.menu.open(event, this);
 		return this;
 	}
-	setScopeFromAnimators() {
+	setScopeFromAnimators(): number | undefined {
 		for (let uuid in this.animators) {
 			if (!this.animators[uuid].keyframes.length) continue;
 			let group = Group.all.find(g => g.uuid == uuid);
@@ -351,15 +404,19 @@ export class Animation extends AnimationItem {
 			}
 		}
 	}
-	getBoneAnimator(node) {
+	/**
+	 * Returns (if necessary creates) the animator of a specific outliner node of this animation
+	 * May returns null if the node may not be animated due to being in a different scope
+	 */
+	getBoneAnimator(node?: OutlinerNode): BoneAnimator | null {
 		if (!node && Group.first_selected) {
 			node = Group.first_selected;
-		} else if (!node && (Outliner.selected[0] && Outliner.selected[0].constructor.animator)) {
+		} else if (!node && (Outliner.selected[0] && Outliner.selected[0].animator_class)) {
 			node = Outliner.selected[0];
 		} else if (!node) {
 			return;
 		}
-		if (!node.constructor.animator) return;
+		if (!node.animator_class) return;
 		if (node.scope && node.scope != this.scope && Project.getMultiFileRuleset()?.scope_isolated_animations) return;
 
 		let uuid = node.uuid;
@@ -379,11 +436,11 @@ export class Animation extends AnimationItem {
 					break;
 				}
 			}
-			this.animators[uuid] = match || new node.constructor.animator(uuid, this);
+			this.animators[uuid] = match || new node.animator_class(uuid, this);
 		}
-		return this.animators[uuid];
+		return this.animators[uuid] as BoneAnimator;
 	}
-	removeAnimator(id) {
+	removeAnimator(id: string): this {
 		Timeline.animators.remove(this.animators[id]);
 		if (Timeline.selected_animator == this.animators[id]) {
 			Timeline.selected_animator = null;
@@ -391,7 +448,11 @@ export class Animation extends AnimationItem {
 		delete this.animators[id];
 		return this;
 	}
-	add(undo) {
+	/**
+	 * Adds the animation to the current project and to the interface
+	 * @param undo If true, the addition of the animation will be registered as an edit
+	 */
+	add(undo?: boolean): this {
 		if (undo) {
 			Undo.initEdit({animations: []})
 		}
@@ -405,7 +466,7 @@ export class Animation extends AnimationItem {
 		}
 		return this;
 	}
-	remove(undo, remove_from_file = true) {
+	remove(undo: boolean = false, remove_from_file?: boolean): this {
 		if (undo) {
 			Undo.initEdit({animations: [this]})
 		}
@@ -435,12 +496,16 @@ export class Animation extends AnimationItem {
 		}
 		return this;
 	}
-	getMaxLength() {
-		var len = this.length||0
+	/**
+	 * Get the maximum length required to encompass all keyframes
+	 * @returns Length in seconds
+	 */
+	getMaxLength(): number {
+		let len = this.length||0
 
-		for (var uuid in this.animators) {
-			var bone = this.animators[uuid]
-			var keyframes = bone.keyframes;
+		for (let uuid in this.animators) {
+			let bone = this.animators[uuid]
+			let keyframes = bone.keyframes;
 			if (keyframes.find(kf => kf.interpolation == 'catmullrom')) {
 				keyframes = keyframes.slice().sort((a, b) => a.time - b.time);
 			}
@@ -451,25 +516,29 @@ export class Animation extends AnimationItem {
 		}
 		return len
 	}
-	setLoop(value, undo) {
+	setLoop(value: 'once' | 'loop' | 'hold', undo?: boolean): this {
 		if ((value == 'once' || value == 'loop' || value == 'hold') && value !== this.loop) {
 			if (undo) Undo.initEdit({animations: [this]})
 			this.loop = value;
 			if (undo) Undo.finishEdit('Change animation loop mode')
 		}
+		return this;
 	}
-	calculateSnappingFromKeyframes() {
+	/**
+	 * Calculate the snapping value that the animation should use, based on the time codes of the keyframes that it holds. Directly updates the value, but also returns it as a number (snaps per second)
+	 */
+	calculateSnappingFromKeyframes(): number {
 		let timecodes = [];
-		for (var key in this.animators) {
+		for (let key in this.animators) {
 			let animator = this.animators[key];
 			animator.keyframes.forEach(kf => {
 				timecodes.safePush(kf.time);
 			})
 		}
 		if (timecodes.length > 1) {
-			for (var i = 10; i <= 100; i++) {
+			for (let i = 10; i <= 100; i++) {
 				let works = true;
-				for (var timecode of timecodes) {
+				for (let timecode of timecodes) {
 					let factor = (timecode * i) % 1;
 					if (factor > 0.01 && factor < 0.99) {
 						works = false;
@@ -483,6 +552,9 @@ export class Animation extends AnimationItem {
 			}
 		}
 	}
+	/**
+	 * Opens the properties dialog
+	 */
 	propertiesDialog() {
 		let dialog = new Dialog({
 			id: 'animation_properties',
@@ -651,17 +723,16 @@ export class Animation extends AnimationItem {
 		})
 		dialog.show();
 	}
+	static get all(): Animation[] {
+		return Project.animations || [];
+	}
+	static set all(arr: Animation[]) {
+		Project.animations.replace(arr);
+	}
+	static selected: Animation | null = null;
+	static properties: Record<string, Property>
 }
 export const BBAnimation = Animation;
-	Object.defineProperty(Animation, 'all', {
-		get() {
-			return Project.animations || [];
-		},
-		set(arr) {
-			Project.animations.replace(arr);
-		}
-	})
-	Animation.selected = null;
 	Animation.prototype.menu = new Menu([
 		'copy',
 		'paste',
@@ -729,7 +800,7 @@ export const BBAnimation = Animation;
 		}}
 	])
 	Animation.prototype.file_menu = new Menu([
-		{name: 'menu.animation_file.unload', icon: 'remove', click(id) {
+		{name: 'menu.animation_file.unload', icon: 'remove', click(id: string) {
 			let animations_to_remove = Animation.all.filter(anim => anim.path == id && anim.saved);
 			let controllers_to_remove = AnimationController.all.filter(anim => anim.path == id && anim.saved);
 			if (!animations_to_remove.length && !controllers_to_remove.length) return;
@@ -770,14 +841,14 @@ export const BBAnimation = Animation;
 			Undo.finishEdit('Unload animation file', {animations: []});
 		}}
 	])
-	new Property(Animation, 'boolean', 'saved', {default: true, condition: () => Format.animation_files})
-	new Property(Animation, 'string', 'path', {condition: () => isApp && Format.animation_files})
-	new Property(Animation, 'string', 'group_name', {condition: () => Format.animation_grouping == 'custom'})
-	new Property(Animation, 'number', 'scope');
-	new Property(Animation, 'molang', 'anim_time_update', {default: ''});
-	new Property(Animation, 'molang', 'blend_weight', {default: ''});
-	new Property(Animation, 'molang', 'start_delay', {default: ''});
-	new Property(Animation, 'molang', 'loop_delay', {default: ''});
+new Property(Animation, 'boolean', 'saved', {default: true, condition: () => Format.animation_files})
+new Property(Animation, 'string', 'path', {condition: () => isApp && Format.animation_files})
+new Property(Animation, 'string', 'group_name', {condition: () => Format.animation_grouping == 'custom'})
+new Property(Animation, 'number', 'scope');
+new Property(Animation, 'molang', 'anim_time_update', {default: ''});
+new Property(Animation, 'molang', 'blend_weight', {default: ''});
+new Property(Animation, 'molang', 'start_delay', {default: ''});
+new Property(Animation, 'molang', 'loop_delay', {default: ''});
 
 Blockbench.on('finish_edit', event => {
 	if (!Format.animation_files) return;
@@ -792,6 +863,7 @@ Blockbench.on('finish_edit', event => {
 		Animation.selected.saved = false;
 	}
 })
+let a: BBAnimation
 
 
 Clipbench.setAnimation = function() {
@@ -835,19 +907,22 @@ Clipbench.pasteAnimation = function() {
 }
 
 SharedActions.add('rename', {
-	condition: () => Prop.active_panel == 'animations' && AnimationItem.selected,
+	subject: 'animation',
+	condition: () => Prop.active_panel == 'animations' && !!AnimationItem.selected,
 	run() {
 		AnimationItem.selected.rename();
 	}
 })
 SharedActions.add('delete', {
-	condition: () => Prop.active_panel == 'animations' && AnimationItem.selected,
+	subject: 'animation',
+	condition: () => Prop.active_panel == 'animations' && !!AnimationItem.selected,
 	run() {
 		AnimationItem.selected.remove(true);
 	}
 })
 SharedActions.add('duplicate', {
-	condition: () => Prop.active_panel == 'animations' && Animation.selected,
+	subject: 'animation',
+	condition: () => Prop.active_panel == 'animations' && !!Animation.selected,
 	run() {
 		let copy = Animation.selected.getUndoCopy();
 		let animation = new Animation(copy);
@@ -916,7 +991,7 @@ new ValidatorCheck('unused_animators', {
 BARS.defineActions(function() {
 	new NumSlider('slider_animation_length', {
 		category: 'animation',
-		condition: () => Animator.open && Animation.selected,
+		condition: () => Animator.open && !!Animation.selected,
 		getInterval(event) {
 			if ((event && event.shiftKey) || Pressing.overrides.shift) return 1;
 			return Timeline.getStep()
@@ -937,7 +1012,7 @@ BARS.defineActions(function() {
 	new Action('set_animation_end', {
 		icon: 'keyboard_tab',
 		category: 'animation',
-		condition: {modes: ['animate'], method: () => Animation.selected},
+		condition: {modes: ['animate'], method: () => !!Animation.selected},
 		keybind: new Keybind({ctrl: true, key: 35}),
 		click: function () {
 			Undo.initEdit({animations: [Animation.selected]});
@@ -974,7 +1049,11 @@ BARS.defineActions(function() {
 	new Action('load_animation_file', {
 		icon: 'fa-file-video',
 		category: 'animation',
-		condition: {modes: ['animate'], features: ['animation_files'], method: () => AnimationCodec.getCodec()?.pickFile},
+		condition: {
+			modes: ['animate'],
+			features: ['animation_files'],
+			method: () => Boolean(AnimationCodec.getCodec()?.pickFile)
+		},
 		click: function () {
 			AnimationCodec.getCodec()?.pickFile();
 		}
@@ -984,7 +1063,7 @@ BARS.defineActions(function() {
 		category: 'animation',
 		condition: () => !!AnimationCodec.getCodec(),
 		click: function () {
-			let form = {};
+			let form: InputFormConfig = {};
 			let keys = [];
 			let animations = Animation.all.slice()
 			if (Condition(Animation.properties.path.condition)) {
@@ -1031,7 +1110,7 @@ BARS.defineActions(function() {
 	new Action('save_all_animations', {
 		icon: 'save',
 		category: 'animation',
-		condition: () => Format.animation_files && AnimationCodec.getCodec(),
+		condition: () => Format.animation_files && !!AnimationCodec.getCodec(),
 		click: function () {
 			let codec = AnimationCodec.getCodec();
 			if (codec.multiple_per_file) {
@@ -1044,7 +1123,7 @@ BARS.defineActions(function() {
 				})
 			} else if (codec.saveAnimation) {
 				Animation.all.forEach(animation => {
-					codec.saveAnimation();
+					codec.saveAnimation(animation);
 				})
 			}
 
@@ -1127,32 +1206,33 @@ BARS.defineActions(function() {
 			let elements = Outliner.elements;
 			Undo.initEdit({elements, outliner: true, groups: Group.all});
 
-			let animatable_elements = Outliner.elements.filter(el => el.constructor.animator);
+			let animatable_elements = Outliner.elements.filter(el => el.animator_class);
 			[...Group.all, ...animatable_elements].forEach(node => {
-				let offset_rotation = [0, 0, 0];
-				let offset_position = [0, 0, 0];
+				let offset_rotation: ArrayVector3 = [0, 0, 0];
+				let offset_position: ArrayVector3 = [0, 0, 0];
 				Animator.animations.forEach(animation => {
 					if (!animation.playing) return;
 					let animator = animation.getBoneAnimator(node);
 					if (!animator) return;
-					let multiplier = (animation.blend_weight && settings.preview_blend_weight.value)
+					let multiplier = (animation.blend_weight && settings.preview_blend_weight.value as number)
 						? Math.clamp(Animator.MolangParser.parse(animation.blend_weight), 0, Infinity)
 						: 1;
 					
 					if (animator.channels.rotation) {
 						let rotation = animator.interpolate('rotation');
-						if (rotation instanceof Array) offset_rotation.V3_add(rotation.map(v => v * multiplier));
+						if (rotation instanceof Array) offset_rotation.V3_add(rotation.map(v => v * multiplier) as ArrayVector3);
 					}
 					if (animator.channels.position) {
 						let position = animator.interpolate('position');
-						if (position instanceof Array) offset_position.V3_add(position.map(v => v * multiplier));
+						if (position instanceof Array) offset_position.V3_add(position.map(v => v * multiplier) as ArrayVector3);
 					}
 				})
 				// Rotation
 				if (node.getTypeBehavior('rotatable')) {
-					node.rotation[0] += offset_rotation[0];
-					node.rotation[1] += offset_rotation[1];
-					node.rotation[2] += offset_rotation[2];
+					let rotation = (node as any).rotation;
+					rotation[0] += offset_rotation[0];
+					rotation[1] += offset_rotation[1];
+					rotation[2] += offset_rotation[2];
 				}
 				// Position
 				function offset(node) {
@@ -1185,7 +1265,7 @@ BARS.defineActions(function() {
 	new Action('change_animation_speed', {
 		icon: 'av_timer',
 		category: 'animation',
-		condition: {modes: ['animate'], method: () => Animation.selected},
+		condition: {modes: ['animate'], method: () => !!Animation.selected},
 		click() {
 			let animation = Animation.selected;
 			Undo.initEdit({animations: [animation]});
@@ -1217,7 +1297,8 @@ BARS.defineActions(function() {
 					adjust_snapping: {label: 'dialog.change_animation_speed.adjust_snapping', type: 'checkbox', value: true},
 					snapping: {label: 'menu.animation.snapping', type: 'number', value: initial_snapping, min: 1, max: 500, condition: result => result.adjust_snapping},
 				},
-				onFormChange({speed, adjust_snapping, snapping}) {
+				onFormChange(opts: {speed: number, adjust_snapping: number, snapping: number}) {
+					let {speed, adjust_snapping, snapping} = opts;
 					if (speed != previous_speed) {
 						snapping = adjust_snapping ? Math.roundTo(initial_snapping * speed, 2) : initial_snapping
 						dialog.setFormValues({snapping}, false);
@@ -1257,14 +1338,14 @@ BARS.defineActions(function() {
 		click: async function() {
 			let source_animation = Animation.selected;
 
-			let options = await new Promise(resolve => {
+			let options = await new Promise<{animation: string}|false>(resolve => {
 				let animation_options = {};
 				for (let animation of Animation.all) {
 					if (animation == source_animation) continue;
 					animation_options[animation.uuid] = animation.name;
 				}
 				new Dialog('merge_animation', {
-					name: 'action.merge_animation',
+					title: 'action.merge_animation',
 					form: {
 						animation: {label: 'dialog.merge_animation.merge_target', type: 'select', options: animation_options},
 					},
@@ -1346,7 +1427,7 @@ BARS.defineActions(function() {
 						}
 						return a.toString() + ' + ' + b.toString();
 					}
-					let keys = Object.keys(timecodes).sort((a, b) => a.time - b.time);
+					let keys = Object.keys(timecodes).sort((a, b) => timecodes[a].time - timecodes[b].time);
 					for (let key of keys) {
 						let {source_kf, target_kf, target_values, source_values, time} = timecodes[key];
 						Timeline.time = time;
@@ -1392,7 +1473,7 @@ BARS.defineActions(function() {
 								
 							} else if (source_kf) {
 								let new_kf = target_animator.createKeyframe(source_kf, source_kf.time, source_kf.channel, false, false);
-								Property.resetUniqueValues(Keyframe, new_kf);
+								Property.resetUniqueValues(BBKeyframe, new_kf);
 							}
 						}
 					}
@@ -1409,11 +1490,11 @@ BARS.defineActions(function() {
 	new Action('optimize_animation', {
 		icon: 'settings_slow_motion',
 		category: 'animation',
-		condition: {modes: ['animate'], method: () => Animation.selected},
+		condition: {modes: ['animate'], method: () => !!Animation.selected},
 		click: async function() {
-			let response = await new Promise(resolve => {
+			let response = await new Promise<any>(resolve => {
 				new Dialog('optimize_animation', {
-					name: 'action.optimize_animation',
+					title: 'action.optimize_animation',
 					form: {
 						selection: {label: 'dialog.optimize_animation.selection', type: 'select', value: optimize_animation_mode, options: {
 							selected_keyframes: 'dialog.optimize_animation.selection.selected_keyframes',
@@ -1556,7 +1637,7 @@ BARS.defineActions(function() {
 	new Action('retarget_animators', {
 		icon: 'rebase',
 		category: 'animation',
-		condition: () => Animation.selected,
+		condition: () => !!Animation.selected,
 		click: async function() {
 			let animation = Animation.selected;
 			let form = {};
@@ -1581,7 +1662,7 @@ BARS.defineActions(function() {
 
 			for (let animator of all_animators) {
 				if (animator == '_') {
-					form._ = '_';
+					form['_'] = '_';
 					continue;
 				}
 				let is_assigned = assigned_animators.includes(animator);
@@ -1590,7 +1671,7 @@ BARS.defineActions(function() {
 				if (animator.type == 'bone') {
 					nodes = Group.all;
 				} else {
-					nodes = Outliner.all.filter(element => element.type == animator.type);
+					nodes = Outliner.elements.filter(element => element.type == animator.type);
 				}
 				if (!is_assigned) options[animator.uuid] = '-';
 				for (let node of nodes) {
@@ -1607,7 +1688,7 @@ BARS.defineActions(function() {
 			let form_result = await new Promise(resolve => {
 
 				new Dialog('retarget_animators', {
-					name: 'action.retarget_animators',
+					title: 'action.retarget_animators',
 					form,
 					onConfirm(result) {
 						resolve(result);
@@ -1674,11 +1755,11 @@ BARS.defineActions(function() {
 		icon: 'search',
 		category: 'edit',
 		onChange(value) {
-			Panels.animations.inside_vue._data.search_term = '';
-			Panels.animations.inside_vue._data.search_enabled = value;
+			Panels.animations.inside_vue.$data.search_term = '';
+			Panels.animations.inside_vue.$data.search_enabled = value;
 			if (value) {
 				Vue.nextTick(() => {
-					document.getElementById('animation_search_bar').firstChild.focus();
+					(document.getElementById('animation_search_bar')?.firstChild as HTMLInputElement).focus();
 				});
 			}
 		}
@@ -1776,7 +1857,9 @@ definePanels(function() {
 					}
 				},
 				addAnimation(group_name) {
-					let other_animation = AnimationItem.all.find(a => (this.group_animations_by_file ? a.path : a.group_name) == group_name);
+					let other_animation = AnimationItem.all.find(a => {
+						return (this.group_animations_by_file ? a.path : ('group_name' in a ? a.group_name : '')) == group_name;
+					});
 					if (other_animation instanceof Animation) {
 						new Animation({
 							name: other_animation && other_animation.name.replace(/\w+$/, 'new'),
@@ -2192,4 +2275,32 @@ definePanels(function() {
 	})
 })
 
-Object.assign(window, {AnimationItem, Animation, BBAnimation});
+const global = {
+	AnimationItem,
+	Animation,
+	BBAnimation,
+};
+declare global {
+	const BBAnimation: typeof global.Animation
+	type BBAnimation = import('./animation').Animation
+	interface BarItemRegistry {
+		add_marker: Action
+		slider_animation_length: NumSlider
+		set_animation_end: Action
+		add_animation: Action
+		create_animation_group: Action
+		load_animation_file: Action
+		export_animation_file: Action
+		save_all_animations: Action
+		bake_ik_animation: Action
+		bake_animation_into_model: Action
+		change_animation_speed: Action
+		merge_animation: Action
+		optimize_animation: Action
+		retarget_animators: Action
+		search_animations: Toggle
+		
+	}
+}
+Object.assign(window, global);
+Object.assign(window, {});

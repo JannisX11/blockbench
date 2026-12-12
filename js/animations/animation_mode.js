@@ -5,6 +5,7 @@ import { clipboard, fs } from "../native_apis";
 import { openMolangEditor } from "./molang_editor";
 import './mirror_animating'
 import { definePanels } from "../interface/panels";
+import { setupMolangParser } from "./molang";
 
 export const Animator = {
 	get possible_channels() {
@@ -540,6 +541,7 @@ export const Animator = {
 		return AnimationCodec.codecs.bedrock_animation_controller.exportFile(path, save_as);
 	}
 }
+setupMolangParser(Animator.MolangParser);
 Canvas.gizmos.push(Animator.motion_trail, Animator.onion_skin_object);
 
 export const WinterskyScene = new Wintersky.Scene({

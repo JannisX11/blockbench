@@ -180,12 +180,12 @@ export const Blockbench = {
 	 * @param {string} options.description Description for the text input
 	 * @returns {Promise<string>} Input value
 	 */
-	async textPrompt(title: string, value: string, callback: (text: string) => void, options: {placeholder?: string, description?: string, info?: string} = {}) {
+	async textPrompt(title: string, value: string, callback?: (text: string) => void, options: {placeholder?: string, description?: string, info?: string} = {}): Promise<string> {
 		if (typeof options == 'string') {
 			options = {placeholder: options};
 			console.warn('textPrompt: 4th argument is expected to be an object');
 		}
-		let answer = await new Promise((resolve) => {
+		let answer = await new Promise<string>((resolve) => {
 			let form: Record<string, FormElementOptions> = {
 				text: {type: 'text', full_width: true, placeholder: options.placeholder, value, description: options.description},
 			};

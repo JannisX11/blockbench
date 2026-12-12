@@ -41,6 +41,9 @@ declare global {
         function pasteMeshSelection(): void;
         function pasteOutliner(event: Event): void;
         function pasteImage(): void;
+        function setAnimation(): void;
+        function pasteAnimation(): void;
+        let animation: any
     }
 }
 

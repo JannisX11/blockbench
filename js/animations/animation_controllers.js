@@ -1241,16 +1241,15 @@ export class AnimationController extends AnimationItem {
 		dialog.show();
 	}
 	static playback_speed = 100
+	
+	static get all() {
+		return Project.animation_controllers || [];
+	}
+	static set all(arr) {
+		Project.animation_controllers.replace(arr);
+	}
+	static selected = null;
 }
-	Object.defineProperty(AnimationController, 'all', {
-		get() {
-			return Project.animation_controllers || [];
-		},
-		set(arr) {
-			Project.animation_controllers.replace(arr);
-		}
-	})
-	AnimationController.selected = null;
 	AnimationController.prototype.menu = new Menu([
 		new MenuSeparator('copypaste'),
 		'copy',
@@ -2284,28 +2283,6 @@ definePanels(() => {
 	})
 })
 
-Object.defineProperty(AnimationItem, 'all', {
-	get() {
-		return [...Animation.all, ...AnimationController.all]
-	},
-	set() {
-		console.warn('AnimationItem.all is read-only')
-	}
-})
-Object.defineProperty(AnimationItem, 'selected', {
-	get() {
-		return Animation.selected || AnimationController.selected
-	},
-	set(item) {
-		if (item instanceof Animation) {
-			Animation.selected = item;
-			AnimationController.selected = null;
-		} else {
-			Animation.selected = null;
-			AnimationController.selected = item;
-		}
-	}
-})
 
 BARS.defineActions(function() {
 	new Action('add_animation_controller', {
