@@ -190,7 +190,7 @@ export class Texture {
 	height: number = 0;
 	uv_width: number = 0;
 	uv_height: number = 0;
-	currentFrame: number
+	currentFrame: number = 0;
 	saved: boolean = true;
 	/**
 	 * If true, the texture is loaded internally. If false, the texture is loaded directly from a file
@@ -294,8 +294,8 @@ export class Texture {
 		let size_control: {old_width?: number, old_height?: number} = {};
 
 		this.img.onload = () => {
-			console.log('unload');
-			let dimensions_changed = tex.width !== img.naturalWidth || tex.height !== img.naturalHeight;
+			const dimensions_changed = tex.userData.old_width !== img.naturalWidth ||
+				tex.userData.old_height !== img.naturalHeight;
 			if (self.width && dimensions_changed) {
 				tex = new THREE.Texture(this.canvas);
 				tex.magFilter = mat.map.magFilter;
@@ -308,10 +308,12 @@ export class Texture {
 				if (Canvas.layered_material) Canvas.updateLayeredTextures();
 			}
 			tex.needsUpdate = true;
-			console.log('needs update', self.name, tex.width);
 
 			self.width = img.naturalWidth;
 			self.height = img.naturalHeight;
+			tex.userData.old_width = img.naturalWidth;
+			tex.userData.old_height = img.naturalHeight;
+
 			if (self.selection) self.selection.changeSize(self.width, self.height);
 			if (img.naturalWidth > 16384 || img.naturalHeight > 16384) {
 				self.error = 2;
@@ -1910,7 +1912,7 @@ export class Texture {
 		return mcmeta;
 	}
 	getAnimationFrameIndices(): MCMetaJSON["animation"]["frames"] {
-		let frame_count = this.frameCount;
+		let frame_count = this.frameCount || 1;
 		if (this.frame_order_type == 'backwards') {
 			return Array(frame_count).fill(1).map((v, i) => frame_count - 1 - i);
 
