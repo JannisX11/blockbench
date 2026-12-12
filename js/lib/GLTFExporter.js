@@ -929,12 +929,15 @@ GLTFExporter.prototype = {
 			if (cachedMaterials[original.uuid]) {
 				return cachedMaterials[original.uuid];
 			} else {
+				let emissive = !!original.uniforms?.EMISSIVE?.value;
 				let material = new THREE.MeshLambertMaterial({
 					color: 0xffffff,
 					map: original.map,
 					transparent: true,
 					side: original.side,
-					alphaTest: 0.05
+					alphaTest: 0.05,
+					emissive: emissive ? 0xffffff : 0x000000,
+					emissiveMap: emissive ? original.map : null
 				});
 				cachedMaterials[original.uuid] = material;
 				return material;
