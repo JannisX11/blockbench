@@ -137,7 +137,9 @@
 		"protocols": [
 			{
 				"name": "Blockbench",
-				"schemes": ["blockbench"]
+				"schemes": [
+					"blockbench"
+				]
 			}
 		]
 	},
@@ -174,7 +176,7 @@
 		"command-line-args": "^6.0.1",
 		"dompurify": "^3.3.1",
 		"dotenv": "^16.5.0",
-		"electron": "^45.2.1",
+		"electron": "^43.9.2",
 		"electron-builder": "^26.15.7",
 		"esbuild": "^0.28.1",
 		"esbuild-plugin-glsl": "^1.2.2",
