@@ -927,9 +927,11 @@ export class NullObjectAnimator extends BoneAnimator {
 
 		let ik_target = null_object.getWorldCenter(true).clone();
 		let bone_references = [];
-		let target_original_quaternion = null_object.lock_ik_target_rotation &&
-			(target instanceof Group || target instanceof ArmatureBone) &&
-			target.mesh.getWorldQuaternion(new THREE.Quaternion());
+		let lock_target_rotation = null_object.lock_ik_target_rotation &&
+			(target instanceof Group || target instanceof ArmatureBone);
+		// Captured before the chain is reset to its rest pose below, so they still include keyframes
+		let target_local_quaternion = lock_target_rotation && target.mesh.quaternion.clone();
+		let target_parent_quaternion = lock_target_rotation && target.mesh.parent.getWorldQuaternion(new THREE.Quaternion());
 
 		bones.forEach(bone => {
 			let scene_object = bone.scene_object;
@@ -1019,11 +1021,17 @@ export class NullObjectAnimator extends BoneAnimator {
 			}
 		}
 
-		if (target_original_quaternion) {
+		if (lock_target_rotation) {
 			let rotation = get_samples ? new THREE.Euler() : Reusable.euler1;
 			rotation.copy(target.mesh.rotation);
 
-			target.mesh.quaternion.copy(target_original_quaternion);
+			// Keep the world rotation that the target had before solving. The target's own rotation then applies
+			// in the frame of its parent's world rotation before solving, instead of in its parent
+			let rotation_frame = target_parent_quaternion;
+			target.mesh.quaternion.copy(rotation_frame).multiply(target_local_quaternion);
+			// Lets the transform gizmo rotate the target the way it is displayed. Cleared by Animator.showDefaultPose
+			target.mesh.ik_rotation_frame = rotation_frame;
+			target.mesh.ik_local_quaternion = target_local_quaternion;
 			let q1 = target.mesh.parent.getWorldQuaternion(Reusable.quat1);
 			target.mesh.quaternion.premultiply(q1.invert())
 			target.mesh.updateMatrixWorld();
