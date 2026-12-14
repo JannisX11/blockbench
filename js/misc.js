@@ -106,12 +106,17 @@ export function updateNslideValues() {
 //Selections
 export function updateSelection(options = {}) {
 	if (!Project) return;
+
+	const project_elements = new Set(Project.elements);
+    const selected_elements = new Set(Project.selected_elements);
+
 	Project.elements.forEach(obj => {
-		let included = Project.selected_elements.includes(obj);
+		let included = selected_elements.has(obj);
 		if (included && !obj.selected && !obj.locked) {
-			obj.markAsSelected()
+			obj.markAsSelected();
 		} else if ((!included || obj.locked) && obj.selected) {
-			obj.unselect()
+			obj.unselect();
+
 			if (UVEditor.selected_element_faces[obj.uuid]) {
 				delete UVEditor.selected_element_faces[obj.uuid];
 			}
@@ -120,30 +125,33 @@ export function updateSelection(options = {}) {
 			if (!included) {
 				delete Project.mesh_selection[obj.uuid];
 			} else {
-				Project.mesh_selection[obj.uuid].vertices.forEachReverse(vkey => {
-					if (vkey in obj.vertices == false) {
-						Project.mesh_selection[obj.uuid].vertices.remove(vkey);
+				let selection = Project.mesh_selection[obj.uuid];
+				selection.vertices.forEachReverse(vkey => {
+					if (!(vkey in obj.vertices)) {
+						selection.vertices.remove(vkey);
 					}
-				})
-				Project.mesh_selection[obj.uuid].edges.forEachReverse(edge => {
+				});
+				selection.edges.forEachReverse(edge => {
 					if (!obj.vertices[edge[0]] || !obj.vertices[edge[1]]) {
-						Project.mesh_selection[obj.uuid].edges.remove(edge);
+						selection.edges.remove(edge);
 					}
-				})
-				Project.mesh_selection[obj.uuid].faces.forEachReverse(fkey => {
-					if (fkey in obj.faces == false) {
-						Project.mesh_selection[obj.uuid].faces.remove(fkey);
+				});
+				selection.faces.forEachReverse(fkey => {
+					if (!(fkey in obj.faces)) {
+						selection.faces.remove(fkey);
 					}
-				})
+				});
 			}
 		}
+
 		if (obj instanceof SplineMesh && Project.spline_selection[obj.uuid]) {
 			if (!included) {
 				delete Project.spline_selection[obj.uuid];
 			} else {
-				Project.spline_selection[obj.uuid].vertices.forEachReverse(vkey => {
-					if (vkey in obj.vertices == false) {
-						Project.spline_selection[obj.uuid].vertices.remove(vkey);
+				const selection = Project.spline_selection[obj.uuid];
+				selection.vertices.forEachReverse(vkey => {
+					if (!(vkey in obj.vertices)) {
+						selection.vertices.remove(vkey);
 					}
 				})
 			}
@@ -162,9 +170,9 @@ export function updateSelection(options = {}) {
 			element.preview_controller.updateSelection(element);
 		}
 	})
-	for (var i = Outliner.selected.length-1; i >= 0; i--) {
-		if (!Project.elements.includes(Outliner.selected[i])) {
-			Outliner.selected.splice(i, 1)
+	for (let i = Outliner.selected.length-1; i >= 0; i--) {
+		if (!project_elements.has(Outliner.selected[i])) {
+			Outliner.selected.splice(i, 1);
 		}
 	}
 	if (Format.meshes && Outliner.selected.length && Modes.edit && Toolbox.selected.id == 'resize_tool') {
@@ -208,7 +216,7 @@ export function updateSelection(options = {}) {
 			let vertices = face.getSortedVertices();
 			vertices.forEach((vkey_a, i) => {
 				let vkey_b = vertices[i+1] || vertices[0];
-				if (selected_edges.find(edge => sameMeshEdge(edge, [vkey_a, vkey_b]))) {
+				if (selected_edges.some(edge => sameMeshEdge(edge, [vkey_a, vkey_b]))) {
 					let seam = Mesh.selected[0].getSeam([vkey_a, vkey_b]) || 'auto';
 					if (value == undefined) {
 						value = seam;

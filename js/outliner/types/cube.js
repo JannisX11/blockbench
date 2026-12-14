@@ -260,7 +260,7 @@ export class Cube extends OutlinerElement {
 	markAsSelected(...args) {
 		let was_selected = this.selected;
 		super.markAsSelected(...args);
-		if (!was_selected && Cube.selected[0]) {
+		if (!was_selected && Cube.hasSelected()) {
 			let other_selected_faces = UVEditor.selected_faces.slice();
 			let own_selected_faces = UVEditor.getSelectedFaces(this, true);
 			if (other_selected_faces?.length && !own_selected_faces?.length) {
