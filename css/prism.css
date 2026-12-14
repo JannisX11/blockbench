@@ -19,6 +19,9 @@ https://prismjs.com/download.html#themes=prism-okaidia&languages=css+json */
 		align-items: flex-start;
 		position: relative;
 	}
+	.prism-editor-component:focus-within {
+		anchor-name: --active-editor;
+	}
 	.prism-editor-component,
 	.prism-editor-wrapper {
 		width: 100%;
@@ -63,7 +66,8 @@ https://prismjs.com/download.html#themes=prism-okaidia&languages=css+json */
 		white-space: nowrap;
 	}
 	.prism-editor__autocomplete {
-		position: absolute;
+		position: fixed;
+		position-anchor: --active-editor;
 		min-width: 100px;
 		width: 100%;
 		max-width: 250px;
