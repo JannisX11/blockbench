@@ -375,9 +375,13 @@ export const Animator = {
 		if (!Project) return;
 
 		// Controller
-		if (AnimationController.selected?.selected_state) {
-			let controller_blend_values, animations_to_play;
-			let controller = AnimationController.selected;
+		let animations_to_play = Animation.all.filter(a => a.playing);
+		let controller_blend_values = {};
+		animations_to_play.forEach(anim => controller_blend_values[anim.uuid] = 1);
+
+		for (let controller of AnimationController.all) {
+			if (!controller.playing || !controller.selected_state) continue;
+
 			let {selected_state, last_state} = controller;
 			let state_time = selected_state.getStateTime();
 			let blend_progress = (last_state && last_state.blend_transition) ? Math.clamp(state_time / last_state.blend_transition, 0, 1) : 1;
@@ -385,37 +389,31 @@ export const Animator = {
 
 			// Active State
 			Timeline.time = state_time;
-			controller_blend_values = {};
-			animations_to_play = [];
 
 			selected_state.animations.forEach(a => {
 				let animation = Animation.all.find(anim => a.animation == anim.uuid);
 				if (!animation) return;
-				let user_blend_value = a.blend_value.trim() ? Animator.MolangParser.parse(a.blend_value) : 1;
-				controller_blend_values[animation.uuid] = user_blend_value * blend_value;
-				animations_to_play.push(animation);
+				controller_blend_values[animation.uuid] ??= 0;
+				controller_blend_values[animation.uuid] += blend_value;
+				animations_to_play.safePush(animation);
 			})
-			Animator.stackAnimations(animations_to_play, in_loop, controller_blend_values);
 
 			// Last State
 			if (blend_value < 1 && last_state) {
 				Timeline.time = last_state.getStateTime();
-				controller_blend_values = {};
-				animations_to_play = [];
 
 				last_state.animations.forEach(a => {
 					let animation = Animation.all.find(anim => a.animation == anim.uuid);
 					if (!animation) return;
-					let user_blend_value = a.blend_value.trim() ? Animator.MolangParser.parse(a.blend_value) : 1;
-					if (!controller_blend_values[animation.uuid]) controller_blend_values[animation.uuid] = 0;
-					controller_blend_values[animation.uuid] += user_blend_value * (1-blend_value);
-					animations_to_play.push(animation);
+					controller_blend_values[animation.uuid] ??= 0;
+					controller_blend_values[animation.uuid] += (1-blend_value);
+					animations_to_play.safePush(animation);
 				})
 				Animator.stackAnimations(animations_to_play, in_loop, controller_blend_values);
 			}
-		} else {
-			Animator.stackAnimations(Animation.all.filter(a => a.playing), in_loop);
 		}
+
+		Animator.stackAnimations(animations_to_play, in_loop, controller_blend_values);
 
 
 		// Shift ground

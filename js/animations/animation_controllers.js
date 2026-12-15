@@ -238,7 +238,7 @@ export class AnimationControllerState {
 		return object;
 	}
 	select(force) {
-		if (this.controller.selected_state !== this || force) {
+		if (this.controller.selected_state !== this || !this.start_timestamp || force) {
 			this.controller.last_state = this.controller.selected_state;
 			this.controller.transition_timestamp = performance.now();
 			this.start_timestamp = performance.now();
@@ -1074,6 +1074,10 @@ export class AnimationController extends AnimationItem {
 		this.selected = true;
 		if (this.playing == false) this.playing = true;
 		AnimationItem.selected = this;
+
+		if (this.selected_state && !this.selected_state.start_timestamp) {
+			this.selected_state.select();
+		}
 
 		if (Modes.animate) {
 			Animator.preview();
