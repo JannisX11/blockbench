@@ -149,6 +149,7 @@ interface BlockbenchEventMap {
 	compile_texture_mcmeta: {mcmeta: any}
 	register_element_type: {id: string, constructor: any}
 	edit_collection_properties: {collection: Collection}
+	change_experimental_settings: {values: Record<string, any>}
 }
 
 type BlockbenchEventName = keyof BlockbenchEventMap
