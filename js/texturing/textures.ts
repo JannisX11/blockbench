@@ -2546,6 +2546,7 @@ export class Texture {
 				click(texture) {texture.exportEmissionMap()}
 			},
 			new MenuSeparator('manage'),
+			'rename',
 			'refresh_texture',
 			{
 				name: 'menu.texture.discard_changes',
@@ -2707,6 +2708,20 @@ function getTextureDataWithAccurateAlpha(texture) {
 	return data;
 }
 
+SharedActions.add('rename', {
+	subject: 'texture',
+	condition: () => Prop.active_panel == 'textures' && !!Texture.selected,
+	run() {
+		let texture = Texture.selected;
+		Blockbench.textPrompt('generic.rename', texture.name, (name) => {
+			if (name && name !== texture.name) {
+				Undo.initEdit({textures: [texture]});
+				texture.name = name;
+				Undo.finishEdit('Rename texture');
+			}
+		})
+	}
+})
 SharedActions.add('delete', {
 	subject: 'texture',
 	condition: () => Prop.active_panel == 'textures' && !!Texture.selected,

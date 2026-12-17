@@ -545,6 +545,21 @@ Object.defineProperty(Collection, 'selected', {
 	}
 })
 
+SharedActions.add('rename', {
+	subject: 'collection',
+	condition: () => Prop.active_panel == 'collections' && Collection.selected.length > 0,
+	run() {
+		Blockbench.textPrompt('generic.rename', Collection.selected[0].name, (name) => {
+			if (!name) return;
+			let selected = Collection.selected.slice();
+			Undo.initEdit({collections: selected});
+			for (let c of selected) {
+				c.name = name;
+			}
+			Undo.finishEdit('Rename collection');
+		})
+	}
+})
 SharedActions.add('delete', {
 	subject: 'collection',
 	condition: () => Prop.active_panel == 'collections' && Collection.selected.length > 0,

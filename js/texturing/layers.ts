@@ -618,6 +618,7 @@ TextureLayer.prototype.menu = new Menu([
 	new MenuSeparator('copypaste'),
 	'copy',
 	'duplicate',
+	'rename',
 	'delete',
 	new MenuSeparator('properties'),
 	{
@@ -788,6 +789,7 @@ TextureLayerGroup.prototype.menu = new Menu([
 	new MenuSeparator('copypaste'),
 	'copy',
 	'duplicate',
+	'rename',
 	'resolve_layer_group',
 	'delete',
 	new MenuSeparator('properties'),
@@ -799,13 +801,33 @@ TextureLayerGroup.prototype.menu = new Menu([
 ])
 
 
+SharedActions.add('rename', {
+	subject: 'layer',
+	condition: () => Prop.active_panel == 'layers' && !!Texture.selected?.selected_layer,
+	run() {
+		Blockbench.textPrompt('generic.rename', Texture.selected?.selected_layer?.name ?? '', (name) => {
+			if (!name) return;
+			let selected = Texture.selected?.layers.filter(l => (l.selected || l.multi_selected));
+			Undo.initEdit({layers: selected});
+			for (let layer of selected) {
+				layer.name = name;
+			}
+			Undo.finishEdit('Rename layer');
+		})
+	}
+})
 SharedActions.add('delete', {
 	subject: 'layer',
 	condition: () => Prop.active_panel == 'layers' && !!Texture.selected?.selected_layer,
 	run() {
-		if (Texture.selected.layers.length >= 2) {
-			Texture.selected?.selected_layer.remove(true);
+		let texture = Texture.selected;
+		let selected = Texture.selected?.layers.filter(l => (l.selected || l.multi_selected));
+		Undo.initEdit({textures: [texture], bitmap: true});
+		for (let layer of selected) {
+			layer.remove();
 		}
+		texture.updateChangesAfterEdit();
+		Undo.finishEdit('Remove layer');
 	}
 })
 SharedActions.add('delete', {
