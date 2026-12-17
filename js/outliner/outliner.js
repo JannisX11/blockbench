@@ -357,8 +357,8 @@ export class NodePreviewController extends EventSystem {
 		}
 	}
 	viewportRectangleOverlap(element, {projectPoint, rect_start, rect_end}) {
-		element.mesh.getWorldPosition(Reusable.vec2);
-		return pointInRectangle(projectPoint(Reusable.vec2), rect_start, rect_end);
+		let point = projectPoint(element.mesh.getWorldPosition(Reusable.vec2));
+		return !!point && pointInRectangle(point, rect_start, rect_end);
 	}
 
 	static ProjectedVerticesCache = new Map();

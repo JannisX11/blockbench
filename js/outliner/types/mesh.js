@@ -1794,7 +1794,7 @@ new NodePreviewController(Mesh, {
 		element.mesh.geometry = geometry_clone;
 		geometry_orig.dispose();
 	},
-	viewportRectangleOverlap(element, {projectPoint, extend_selection, rect_start, rect_end, preview}) {
+	viewportRectangleOverlap(element, {projectPoint, projectEdge, extend_selection, rect_start, rect_end, preview}) {
 		let selection_mode = BarItems.selection_mode.value;
 		if (!(selection_mode == 'object' || preview.selection.old_selected.includes(element))) return;
 
@@ -1812,14 +1812,27 @@ new NodePreviewController(Mesh, {
 			if (!extend_selection) mesh_selection.vertices.empty();
 		}
 
+		let vertex_world = {};
 		let vertex_points = {};
 		let is_on_screen = false;
 		for (let vkey in element.vertices) {
-			let point = projectPoint( mesh.localToWorld(vector.fromArray(element.vertices[vkey])) );
+			let world = mesh.localToWorld(new THREE.Vector3().fromArray(element.vertices[vkey]));
+			vertex_world[vkey] = world;
+			let point = projectPoint(vector.copy(world));
 			vertex_points[vkey] = point;
-			if (point[0] >= 0 && point[0] <= preview.width && point[1] >= 0 && point[1] <= preview.height) {
+			if (point && point[0] >= 0 && point[0] <= preview.width && point[1] >= 0 && point[1] <= preview.height) {
 				is_on_screen = true;
 			}
+		}
+		function edgeIntersectsRectangle(vkey, vkey2) {
+			let p1 = vertex_points[vkey];
+			let p2 = vertex_points[vkey2];
+			if (!p1 || !p2) {
+				let edge = projectEdge(vertex_world[vkey], vertex_world[vkey2]);
+				if (!edge) return false;
+				[p1, p2] = edge;
+			}
+			return lineIntersectsReactangle(p1, p2, rect_start, rect_end);
 		}
 		if (extend_selection && preview.selection.old_mesh_selection[element.uuid]) {
 			mesh_selection.vertices.safePush(...preview.selection.old_mesh_selection[element.uuid].vertices);
@@ -1832,7 +1845,7 @@ new NodePreviewController(Mesh, {
 		if (selection_mode == 'vertex') {
 			for (let vkey in element.vertices) {
 				let point = vertex_points[vkey];
-				if (!mesh_selection.vertices.includes(vkey) && pointInRectangle(point, rect_start, rect_end)) {
+				if (point && !mesh_selection.vertices.includes(vkey) && pointInRectangle(point, rect_start, rect_end)) {
 					mesh_selection.vertices.push(vkey);
 				}
 			}
@@ -1844,9 +1857,7 @@ new NodePreviewController(Mesh, {
 				for (let i = 0; i < vertices.length; i++) {
 					let vkey = vertices[i];
 					let vkey2 = vertices[i+1]||vertices[0];
-					let p1 = vertex_points[vkey];
-					let p2 = vertex_points[vkey2];
-					if (lineIntersectsReactangle(p1, p2, rect_start, rect_end)) {
+					if (edgeIntersectsRectangle(vkey, vkey2)) {
 						mesh_selection.vertices.safePush(vkey, vkey2);
 						let edge = [vkey, vkey2];
 						if (!mesh_selection.edges.find(edge2 => sameMeshEdge(edge, edge2))) {
@@ -1867,9 +1878,7 @@ new NodePreviewController(Mesh, {
 				for (let i = 0; i < vertices.length; i++) {
 					let vkey = vertices[i];
 					let vkey2 = vertices[i+1]||vertices[0];
-					let p1 = vertex_points[vkey];
-					let p2 = vertex_points[vkey2];
-					if (lineIntersectsReactangle(p1, p2, rect_start, rect_end)) {
+					if (edgeIntersectsRectangle(vkey, vkey2)) {
 						face_intersects = true;
 						break;
 					}

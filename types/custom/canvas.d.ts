@@ -291,7 +291,10 @@ interface NodePreviewControllerOptions {
 	[key: string]: any
 }
 interface ViewportRectangleOverlapContext {
-	projectPoint: (vector: THREE.Vector3) => ArrayVector2
+	/** Changes the vector. Returns null for a point behind the camera */
+	projectPoint: (vector: THREE.Vector3) => ArrayVector2 | null
+	/** Returns the part of the edge in front of the camera, or null */
+	projectEdge: (start: THREE.Vector3, end: THREE.Vector3) => [ArrayVector2, ArrayVector2] | null
 	extend_selection: boolean
 	rect_start: ArrayVector2
 	rect_end: ArrayVector2
