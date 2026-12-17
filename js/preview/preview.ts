@@ -1833,6 +1833,23 @@ export class Preview {
 			}
 			return [viewToScreen(a), viewToScreen(b)];
 		}
+		// Keeps the vectors. Returns the part of the polygon in front of the camera, or null.
+		function projectPolygon(points: THREE.Vector3[]): ArrayVector2[] | null {
+			let view_points = points.map(point => point.clone().applyMatrix4(view_matrix));
+			let clipped: THREE.Vector3[] = [];
+			for (let i = 0; i < view_points.length; i++) {
+				let a = view_points[i];
+				let b = view_points[(i+1) % view_points.length];
+				let a_behind = a.z > cut_z;
+				let b_behind = b.z > cut_z;
+				if (!a_behind) clipped.push(a);
+				if (a_behind != b_behind) {
+					clipped.push(a.clone().lerp(b, (a.z - cut_z) / (a.z - b.z)));
+				}
+			}
+			if (clipped.length < 3) return null;
+			return clipped.map(viewToScreen);
+		}
 
 		unselectAllElements();
 		Outliner.elements.forEach((element) => {
@@ -1849,7 +1866,7 @@ export class Preview {
 					} else {
 						isSelected = element.preview_controller.viewportRectangleOverlap(
 							element,
-							{projectPoint, projectEdge, extend_selection, rect_start, rect_end, preview: this}
+							{projectPoint, projectEdge, projectPolygon, extend_selection, rect_start, rect_end, preview: this}
 						);
 					}
 
@@ -1858,7 +1875,7 @@ export class Preview {
 				} else {
 					isSelected = element.preview_controller.viewportRectangleOverlap(
 						element,
-						{projectPoint, projectEdge, extend_selection, rect_start, rect_end, preview: this}
+						{projectPoint, projectEdge, projectPolygon, extend_selection, rect_start, rect_end, preview: this}
 					);
 				}
 			}

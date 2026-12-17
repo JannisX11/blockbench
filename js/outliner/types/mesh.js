@@ -1794,7 +1794,7 @@ new NodePreviewController(Mesh, {
 		element.mesh.geometry = geometry_clone;
 		geometry_orig.dispose();
 	},
-	viewportRectangleOverlap(element, {projectPoint, projectEdge, extend_selection, rect_start, rect_end, preview}) {
+	viewportRectangleOverlap(element, {projectPoint, projectEdge, projectPolygon, extend_selection, rect_start, rect_end, preview}) {
 		let selection_mode = BarItems.selection_mode.value;
 		if (!(selection_mode == 'object' || preview.selection.old_selected.includes(element))) return;
 
@@ -1814,14 +1814,21 @@ new NodePreviewController(Mesh, {
 
 		let vertex_world = {};
 		let vertex_points = {};
-		let is_on_screen = false;
+		let all_in_front = true;
+		let min = [Infinity, Infinity];
+		let max = [-Infinity, -Infinity];
 		for (let vkey in element.vertices) {
 			let world = mesh.localToWorld(new THREE.Vector3().fromArray(element.vertices[vkey]));
 			vertex_world[vkey] = world;
 			let point = projectPoint(vector.copy(world));
 			vertex_points[vkey] = point;
-			if (point && point[0] >= 0 && point[0] <= preview.width && point[1] >= 0 && point[1] <= preview.height) {
-				is_on_screen = true;
+			if (point) {
+				min[0] = Math.min(min[0], point[0]);
+				min[1] = Math.min(min[1], point[1]);
+				max[0] = Math.max(max[0], point[0]);
+				max[1] = Math.max(max[1], point[1]);
+			} else {
+				all_in_front = false;
 			}
 		}
 		function edgeIntersectsRectangle(vkey, vkey2) {
@@ -1834,12 +1841,29 @@ new NodePreviewController(Mesh, {
 			}
 			return lineIntersectsReactangle(p1, p2, rect_start, rect_end);
 		}
+		function triangleIntersectsRectangle(vkeys) {
+			let points = vkeys.map(vkey => vertex_points[vkey]);
+			if (points.some(point => !point)) {
+				points = projectPolygon(vkeys.map(vkey => vertex_world[vkey]));
+				if (!points) return false;
+			}
+			for (let i = 0; i < points.length; i++) {
+				if (lineIntersectsReactangle(points[i], points[(i+1) % points.length], rect_start, rect_end)) {
+					return true;
+				}
+			}
+			// No border crosses the rectangle, so it is either fully inside or fully outside
+			return pointInPolygon(rect_start, points);
+		}
 		if (extend_selection && preview.selection.old_mesh_selection[element.uuid]) {
 			mesh_selection.vertices.safePush(...preview.selection.old_mesh_selection[element.uuid].vertices);
 			mesh_selection.edges.safePush(...preview.selection.old_mesh_selection[element.uuid].edges);
 			mesh_selection.faces.safePush(...preview.selection.old_mesh_selection[element.uuid].faces);
 		}
-		if (!is_on_screen) {
+		// With every vertex in front of the camera, the projected mesh stays within the bounds of its projected vertices
+		let no_overlap = (min[0] > rect_end[0] || rect_start[0] > max[0]) ||
+						 (min[1] > rect_end[1] || rect_start[1] > max[1]);
+		if (all_in_front && no_overlap) {
 			return isSelected;
 		}
 		if (selection_mode == 'vertex') {
@@ -1874,13 +1898,16 @@ new NodePreviewController(Mesh, {
 			for (let fkey in element.faces) {
 				let face = element.faces[fkey];
 				let vertices = face.getSortedVertices();
-				let face_intersects;
-				for (let i = 0; i < vertices.length; i++) {
-					let vkey = vertices[i];
-					let vkey2 = vertices[i+1]||vertices[0];
-					if (edgeIntersectsRectangle(vkey, vkey2)) {
-						face_intersects = true;
-						break;
+				let face_intersects = false;
+				if (vertices.length < 3) {
+					face_intersects = vertices.length > 0 && edgeIntersectsRectangle(vertices[0], vertices[1] || vertices[0]);
+				} else {
+					// Same triangles as in updateGeometry: [0, 1, 2] and [0, 2, 3] of the sorted vertices
+					for (let i = 1; i < vertices.length - 1; i++) {
+						if (triangleIntersectsRectangle([vertices[0], vertices[i], vertices[i+1]])) {
+							face_intersects = true;
+							break;
+						}
 					}
 				}
 				if (selection_mode == 'object') {
