@@ -116,29 +116,6 @@ BARS.defineActions(() => {
 		modes: ['edit', 'animate'],
 		keybind: new Keybind({key: 'p'}),
 	})
-	new Tool('vertex_snap_tool', {
-		icon: 'icon-vertexsnap',
-		transformerMode: 'hidden',
-		toolbar: 'vertex_snap',
-		category: 'tools',
-		selectElements: true,
-		cursor: 'copy',
-		modes: ['edit'],
-		condition: {modes: ['edit']},
-		keybind: new Keybind({key: 'x'}),
-		onCanvasClick(data) {
-			Vertexsnap.canvasClick(data)
-		},
-		onSelect: function() {
-			Blockbench.addListener('update_selection', Vertexsnap.select)
-			Vertexsnap.select()
-		},
-		onUnselect: function() {
-			Vertexsnap.clearVertexGizmos()
-			Vertexsnap.step1 = true
-			Blockbench.removeListener('update_selection', Vertexsnap.select)
-		}
-	})
 	new Tool('stretch_tool', {
 		icon: 'expand',
 		category: 'tools',

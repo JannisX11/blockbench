@@ -886,14 +886,6 @@ BARS.defineActions(function() {
 			updateSelection();
 		}
 	})
-	new BarSelect('vertex_snap_mode', {
-		options: {
-			move: true,
-			scale: {condition: () => !Format.integer_size, name: true},
-			rotate: true
-		},
-		category: 'edit'
-	})
 
 	function getParentTransformSpace() {
 		if (Format.bone_rig && Group.first_selected && Group.first_selected.matchesSelection()) {

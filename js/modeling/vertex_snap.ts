@@ -1,21 +1,38 @@
 import { Canvas } from "../preview/canvas";
+import { RaycastResult } from "../preview/preview";
 import { autoFixMeshEdit } from "./mesh/auto_fix";
 
+export enum VertexSnapStage {
+	Select = 0,
+	Snap = 1,
+}
+export interface VertexSnapOptions {
+	ignore_axis?: {x:boolean,y:boolean,z:boolean}
+	align?: 'longest' | 'direction' | 'x' | 'y' | 'z'
+}
+
 export const Vertexsnap = {
-	step1: true,
+	stage: VertexSnapStage.Select,
 	vertex_gizmos: new THREE.Object3D(),
 	line: new THREE.Line(new THREE.BufferGeometry(), Canvas.outlineMaterial),
 	elements_with_vertex_gizmos: [],
 	hovering: false,
-	addVertices(element) {
+	vertex_pos: null as THREE.Vector3 | null,
+	vertex_index: 0,
+	move_pivot: false,
+	elements: [] as OutlinerElement[],
+	groups: [] as Group[],
+	selected_vertices: null as null | any,
+
+	addVertices(element: OutlinerNode) {
 		if (Vertexsnap.elements_with_vertex_gizmos.includes(element)) return;
 		if (element.visibility === false) return;
-		let {mesh} = element;
+		let mesh = element.mesh as THREE.Mesh;
 
 		Interface.preview.removeEventListener("mousemove", Vertexsnap.hoverCanvas)
 		Interface.preview.addEventListener("mousemove", Vertexsnap.hoverCanvas)
 
-		if (!mesh.vertex_points) {
+		if ('vertex_points' in mesh == false) {
 			mesh.updateMatrixWorld()
 			let vectors = [];
 
@@ -25,7 +42,8 @@ export const Vertexsnap = {
 				// If this is a spline, we need to merge the path geo into 
 				// positions, so we can snap to the start or end of the spline.
 				if (element instanceof SplineMesh) {
-					let mesh_position = positions.slice();			
+					let mesh_position = positions.slice();
+					// @ts-expect-error
 					let path_positions = mesh.pathLine.geometry.attributes.position.array;
 
 					positions = new Float32Array(mesh_position.length + path_positions.length);
@@ -43,7 +61,9 @@ export const Vertexsnap = {
 			vectors.push([0, 0, 0]);
 			
 			let points = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial().copy(Canvas.meshVertexMaterial));
+			// @ts-expect-error
 			points.element_uuid = element.uuid;
+			// @ts-expect-error
 			points.vertices = vectors;
 			let vector_positions = [];
 			vectors.forEach(vector => vector_positions.push(...vector));
@@ -52,6 +72,7 @@ export const Vertexsnap = {
 			points.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(vector_positions), 3));
 			points.geometry.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(vector_colors), 3));
 			points.material.transparent = true;
+			// @ts-expect-error
 			mesh.vertex_points = points;
 			if (mesh.outline) {
 				mesh.outline.add(points);
@@ -61,7 +82,9 @@ export const Vertexsnap = {
 		} else {
 			element.preview_controller.updateGeometry(element);
 		}
+		// @ts-expect-error
 		mesh.vertex_points.visible = true;
+		// @ts-expect-error
 		mesh.vertex_points.renderOrder = 900;
 		
 		Vertexsnap.elements_with_vertex_gizmos.push(element)
@@ -83,7 +106,7 @@ export const Vertexsnap = {
 		Vertexsnap.elements_with_vertex_gizmos.empty();
 		Interface.preview.removeEventListener("mousemove", Vertexsnap.hoverCanvas);
 	},
-	hoverCanvas(event) {
+	hoverCanvas(event: PointerEvent) {
 		let data = Canvas.raycast(event)
 
 		Project.model_3d.remove(Vertexsnap.line);
@@ -109,7 +132,7 @@ export const Vertexsnap = {
 			return;
 		}
 
-		if (Vertexsnap.step1 === false) {
+		if (Vertexsnap.stage == VertexSnapStage.Snap) {
 			let {line} = Vertexsnap;
 			let {geometry} = line;
 
@@ -134,15 +157,15 @@ export const Vertexsnap = {
 			Vertexsnap.addVertices(group);
 		}
 		if (Outliner.selected.length) {
-			$('#preview').css('cursor', (Vertexsnap.step1 ? 'copy' : 'alias'))
+			$('#preview').css('cursor', (Vertexsnap.stage == VertexSnapStage.Select ? 'copy' : 'alias'))
 		}
 	},
-	canvasClick(data) {
+	canvasClick(data: RaycastResult) {
 		if (!data) return;
 		if (data.type !== 'vertex' && ['locator', 'null_object'].includes(data.element?.type) == false) return;
 
-		if (Vertexsnap.step1) {
-			Vertexsnap.step1 = false;
+		if (Vertexsnap.stage == VertexSnapStage.Select) {
+			Vertexsnap.stage = VertexSnapStage.Snap;
 			Vertexsnap.vertex_pos = Vertexsnap.getGlobalVertexPos(data.element, data.vertex);
 			Vertexsnap.vertex_index = data.vertex_index;
 			Vertexsnap.move_pivot = data.vertex instanceof Array ? data.vertex.allEqual(0) : data.vertex == undefined;
@@ -153,26 +176,26 @@ export const Vertexsnap = {
 				vertices.safePush(data.vertex);
 			}
 			Vertexsnap.selected_vertices = structuredClone(Project.mesh_selection);
-			Vertexsnap.clearVertexGizmos()
-			$('#preview').css('cursor', (Vertexsnap.step1 ? 'copy' : 'alias'))
+			Vertexsnap.clearVertexGizmos();
+			Interface.preview.style.cursor = 'copy';
 
 		} else {
-			Vertexsnap.snap(data)
-			$('#preview').css('cursor', (Vertexsnap.step1 ? 'copy' : 'alias'))
+			Vertexsnap.snap(data);
+			Interface.preview.style.cursor = 'alias';
 		}
-		Blockbench.setStatusBarText()
+		Blockbench.setStatusBarText();
 	},
-	getGlobalVertexPos(element, vertex) {
+	getGlobalVertexPos(element: OutlinerElement, vertex?: string | ArrayVector3) {
 		let vector = new THREE.Vector3();
 		if (vertex instanceof Array) {
 			vector.fromArray(vertex);
-		} else if (typeof vertex == 'string') {
+		} else if (typeof vertex == 'string' && 'vertices' in element) {
 			vector.fromArray(element.vertices[vertex]);
 		}
 		element.mesh.localToWorld(vector);
 		return vector;
 	},
-	snap(data, options = 0, amended) {
+	snap(data: RaycastResult, options: VertexSnapOptions = {}, amended?: boolean) {
 		let elements = Vertexsnap.elements.slice();
 		if (Vertexsnap.groups.length) {
 			for (let group of Vertexsnap.groups) {
@@ -181,9 +204,9 @@ export const Vertexsnap = {
 		}
 		Undo.initEdit({elements, groups: Vertexsnap.groups}, amended);
 
-		let mode = BarItems.vertex_snap_mode.get();
+		let mode = BarItems.vertex_snap_mode.get() as 'move' | 'scale' | 'rotate';
 
-		function ignoreVectorAxes(vector) {
+		function ignoreVectorAxes(vector: THREE.Vector3) {
 			if (options.ignore_axis?.x) vector.x = 0;
 			if (options.ignore_axis?.y) vector.y = 0;
 			if (options.ignore_axis?.z) vector.z = 0;
@@ -198,7 +221,8 @@ export const Vertexsnap = {
 						group.mesh.parent.worldToLocal(vec);
 					}
 					let vec_array = vec.toArray()
-					vec_array.V3_add(group.parent.origin);
+					// @ts-expect-error
+					if (group.parent.origin) vec_array.V3_add(group.parent.origin);
 					group.transferOrigin(vec_array);
 				}
 
@@ -211,8 +235,12 @@ export const Vertexsnap = {
 					}
 					vec.sub(Canvas.scene.position);
 					let vec_array = vec.toArray()
-					vec_array.V3_add(element.parent.origin);
-					element.transferOrigin(vec_array)
+					if (element.parent instanceof OutlinerNode && 'origin' in element.parent) {
+						// @ts-expect-error
+						vec_array.V3_add(element.parent.origin);
+					}
+					// @ts-expect-error
+					if ('transferOrigin' in element) element.transferOrigin(vec_array)
 				})
 			}
 		} else {
@@ -223,7 +251,7 @@ export const Vertexsnap = {
 			if (mode === 'scale' && !Format.integer_size && Vertexsnap.elements[0] instanceof Cube) {
 				//Scale
 
-				var m;
+				let m;
 				switch (Vertexsnap.vertex_index) {
 					case 0: m=[ 1,1,1 ]; break;
 					case 1: m=[ 1,1,0 ]; break;
@@ -237,8 +265,8 @@ export const Vertexsnap = {
 
 				Vertexsnap.elements.forEach(function(obj) {
 					if (obj instanceof Cube == false) return;
-					var q = obj.mesh.getWorldQuaternion(new THREE.Quaternion()).invert()
-					var local_offset = new THREE.Vector3().copy(global_delta).applyQuaternion(q)
+					let q = obj.mesh.getWorldQuaternion(new THREE.Quaternion()).invert()
+					let local_offset = new THREE.Vector3().copy(global_delta).applyQuaternion(q)
 					ignoreVectorAxes(local_offset);
 
 					for (let i=0; i<3; i++) {
@@ -257,11 +285,11 @@ export const Vertexsnap = {
 				})
 			} else if (mode === 'move') {
 				Vertexsnap.elements.forEach(function(obj) {
-					var local_offset = new THREE.Vector3().copy(global_delta)
+					let local_offset = new THREE.Vector3().copy(global_delta)
 
 					if (obj instanceof Mesh && Vertexsnap.selected_vertices && Vertexsnap.selected_vertices[obj.uuid]) {
 						let vertices = Vertexsnap.selected_vertices[obj.uuid].vertices;
-						var q = obj.mesh.getWorldQuaternion(Reusable.quat1).invert();
+						let q = obj.mesh.getWorldQuaternion(Reusable.quat1).invert();
 						local_offset.applyQuaternion(q);
 						ignoreVectorAxes(local_offset);
 						let local_offset_array = local_offset.toArray();
@@ -271,19 +299,19 @@ export const Vertexsnap = {
 
 					} else {
 						if (Format.bone_rig && obj.parent instanceof Group) {
-							var q = obj.mesh.parent.getWorldQuaternion(Reusable.quat1).invert();
+							let q = obj.mesh.parent.getWorldQuaternion(Reusable.quat1).invert();
 							local_offset.applyQuaternion(q);
 						}
 						if (obj instanceof Cube && Format.rotate_cubes) {
 							obj.origin.V3_add(local_offset);
 						}
 						ignoreVectorAxes(local_offset);
-						if (obj.moveVector) {
-							var in_box = obj.moveVector(local_offset.toArray());
+						if ('moveVector' in obj && typeof obj.moveVector == 'function') {
+							let in_box = obj.moveVector(local_offset.toArray());
 							if (!in_box && Format.cube_size_limiter && !settings.deactivate_size_limit.value) {
 								Blockbench.showMessageBox({translateKey: 'canvas_limit_error'})
 							}
-						} else if (obj.position) {
+						} else if ('position' in obj && obj.position instanceof Array) {
 							obj.position.V3_add(local_offset.toArray());
 						}
 					}
@@ -321,7 +349,7 @@ export const Vertexsnap = {
 		}
 
 		Vertexsnap.clearVertexGizmos()
-		let update_options = {
+		let update_options: any = {
 			elements,
 			element_aspects: {transform: true, geometry: true},
 			selection: true
@@ -339,7 +367,7 @@ export const Vertexsnap = {
 			let vertices = Vertexsnap.selected_vertices?.[Mesh.selected[0].uuid]?.vertices;
 			autoFixMeshEdit(vertices);
 		}
-		Vertexsnap.step1 = true;
+		Vertexsnap.stage == VertexSnapStage.Select;
 		
 		if (!amended) {
 			Undo.amendEdit({
@@ -351,13 +379,57 @@ export const Vertexsnap = {
 					z: tl('edit.vertex_snap.align.align_axis', 'Z'),
 				}},
 				ignore_axis: {type: 'inline_multi_select', label: tl('edit.vertex_snap.ignore_axis', ''),  options: {x: 'X', y: 'Y', z: 'Z'}, value: {x: false, y: false, z: false}},
-			}, form => {
+			}, (form: VertexSnapOptions) => {
 				Vertexsnap.snap(data, form, true);
 			})
 		}
 	}
 }
 
-Object.assign(window, {
-	Vertexsnap,
+
+BARS.defineActions(function() {
+	new Tool('vertex_snap_tool', {
+		icon: 'icon-vertexsnap',
+		transformerMode: 'hidden',
+		toolbar: 'vertex_snap',
+		category: 'tools',
+		selectElements: true,
+		cursor: 'copy',
+		modes: ['edit'],
+		condition: {modes: ['edit']},
+		keybind: new Keybind({key: 'x'}),
+		onCanvasClick(data) {
+			Vertexsnap.canvasClick(data)
+		},
+		onSelect: function() {
+			Blockbench.addListener('update_selection', Vertexsnap.select);
+			Vertexsnap.select();
+		},
+		onUnselect: function() {
+			Vertexsnap.clearVertexGizmos();
+			Vertexsnap.stage = 0;
+			Blockbench.removeListener('update_selection', Vertexsnap.select);
+		}
+	})
+	new BarSelect('vertex_snap_mode', {
+		category: 'edit',
+		options: {
+			move: true,
+			scale: {condition: () => !Format.integer_size, name: true},
+			rotate: true
+		},
+	})
 });
+
+const global = {
+	Vertexsnap,
+};
+Object.assign(window, global);
+
+declare global {
+	const Vertexsnap: typeof global.Vertexsnap;
+	interface BarItemRegistry {
+		vertex_snap_tool: Tool
+		vertex_snap_mode: BarSelect
+	}
+}
