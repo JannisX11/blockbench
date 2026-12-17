@@ -63,9 +63,9 @@ export class Animation extends AnimationItem {
 	saved_name?: string
 	selected: boolean
 	type: string
-	menu: Menu
-	file_menu: Menu
-	group_menu: Menu
+	declare menu: Menu
+	declare file_menu: Menu
+	declare group_menu: Menu
 
 	constructor(data: AnimationOptions) {
 		super();
