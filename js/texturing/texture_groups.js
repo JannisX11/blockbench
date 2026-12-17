@@ -642,7 +642,7 @@ export function importTextureSet(file, undo = true) {
 	texture_group.add(false);
 	if (undo) Undo.finishEdit('Import texture set');
 }
-function loadAdjacentTextureSet(texture) {
+export function loadAdjacentTextureSet(texture) {
 	let path = texture.path.replace(/\.png$/i, '.texture_set.json');
 	if (fs.existsSync(path)) {
 		Blockbench.read([path], {}, (files) => {

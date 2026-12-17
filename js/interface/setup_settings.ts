@@ -316,6 +316,10 @@ function setupSettings() {
 		// @ts-expect-error
 		DisplayMode.vue.allow_mirroring = value;
 	}})
+	new Setting('auto_load_mc_textures',		{category: 'minecraft', value: true, condition: isApp});
+	new Setting('auto_load_mc_materials',		{category: 'minecraft', value: true, condition: isApp});
+	new Setting('auto_load_mc_animations',		{category: 'minecraft', value: true, condition: isApp});
+	new Setting('auto_load_mc_bounding_boxes',	{category: 'minecraft', value: true, condition: isApp});
 	new Setting('display_skin',					{category: 'minecraft', value: false, type: 'click', icon: 'icon-player', click: function() { changeDisplaySkin() }});
 
 
