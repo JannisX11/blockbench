@@ -250,6 +250,7 @@ export class ArmatureBone extends OutlinerElement {
 			type: this.type,
 			name: this.name,
 			children: this.children.map(c => c.uuid),
+			visibility: this.visibility ? undefined : false,
 		};
 		for (let key in ArmatureBone.properties) {
 			ArmatureBone.properties[key].merge(copy, this);
