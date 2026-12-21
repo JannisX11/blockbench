@@ -3052,8 +3052,9 @@ span.controller_state_section_info {
 	#chat_history {
 		background: var(--color-back);
 		color: var(--color-text);
-		min-height: 81px;
+		min-height: 55px;
 		max-height: 320px;
+		flex-grow: 1;
 		padding: 5px;
 		font-size: 12pt;
 		overflow-y: scroll;
