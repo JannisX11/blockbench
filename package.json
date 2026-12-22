@@ -166,7 +166,7 @@
 		"@types/three": "^0.129.2",
 		"@types/tinycolor2": "^1.4.6",
 		"command-line-args": "^6.0.1",
-		"dompurify": "^3.3.1",
+		"dompurify": "^3.5.0",
 		"dotenv": "^16.5.0",
 		"electron": "^43.4.0",
 		"electron-builder": "^26.15.7",
