@@ -712,6 +712,11 @@ ModelProject.prototype.menu = new Menu([
 	'tab_overview',
 ])
 
+function resetSelectedPreviewAngle() {
+	// In split screen, each view has its own default angle, so that the 2D views stay 2D
+	let preview = Preview.selected;
+	preview.loadAnglePreset(Preview.split_screen.enabled ? preview.default_angle : DefaultCameraPresets[0]);
+}
 // Setup ModelProject for loaded project
 export function setupProject(format: ModelFormat | string, uuid?: string): boolean {
 	if (typeof format == 'string' && Formats[format]) format = Formats[format];
@@ -719,7 +724,7 @@ export function setupProject(format: ModelFormat | string, uuid?: string): boole
 	if (typeof format == 'string') format = Formats.free;
 	let project = new ModelProject({format}, uuid)
 	project.select();
-	Preview.selected.loadAnglePreset(DefaultCameraPresets[0]);
+	resetSelectedPreviewAngle();
 
 	if (format.edit_mode) {
 		if (Mode.selected != Modes.options.edit) Modes.options.edit.select();
@@ -739,7 +744,7 @@ export function newProject(format: ModelFormat | string): boolean {
 	if (typeof format == 'string') format = Formats[format] ?? Formats.free;
 	let project = new ModelProject({format});
 	project.select();
-	Preview.selected.loadAnglePreset(DefaultCameraPresets[0]);
+	resetSelectedPreviewAngle();
 
 	if (format.edit_mode) {
 		if (Mode.selected != Modes.options.edit) Modes.options.edit.select();
