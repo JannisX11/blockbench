@@ -179,7 +179,7 @@
 		"jszip": "^3.10.1",
 		"marked": "^15.0.11",
 		"molangjs": "^1.7.1",
-		"peerjs": "^1.5.4",
+		"peerjs": "^1.5.5",
 		"prismjs": "^1.29.0",
 		"strip-json-comments": "^5.0.3",
 		"three": "^0.129.0",

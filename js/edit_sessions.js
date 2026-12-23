@@ -75,8 +75,16 @@ export class EditSession {
 				})
 			})
 		})
-		peer.on('error', error => {
-			console.error('Error in edit session:', error)
+		peer.on('close', () => {
+			this.quit();
+		});
+		peer.on('error', (error) => {
+			Blockbench.showMessageBox({
+				title: 'dialog.edit_session.title',
+				icon: 'signal_wifi_bad',
+				message: 'An error occurred in the edit session\n\nError: ' + error.type
+			});
+			console.error({...error});
 		})
 	}
 	join(username, token) {
@@ -107,13 +115,13 @@ export class EditSession {
 			this.token = token;
 			var conn = this.peer.connect(token, {metadata: {username: this.username}});
 
-			conn.on('error', (err) => {
-				console.error('peer join error', err)
+			conn.on('error', (error) => {
 				Blockbench.showMessageBox({
 					translateKey: 'invalid_session',
 					icon: 'cloud_off',
 				})
 				this.quit()
+				console.error({...error});
 			})
 			conn.on('open', () => {
 				if (Dialog.open && Dialog.open.id == 'edit_session') Dialog.open.cancel();
@@ -124,24 +132,32 @@ export class EditSession {
 				Blockbench.dispatchEvent('join_session', {conn})
 			})
 		})
-		this.peer.on('error', error => {
-			console.error('Error in edit session:', error)
+		this.peer.on('error', (error) => {
+			Blockbench.showMessageBox({
+				title: 'dialog.edit_session.title',
+				icon: 'signal_wifi_bad',
+				message: 'An error occurred in the edit session\n\nError: ' + error.type
+			})
+			console.error({...error});
 		})
 	}
 	quit() {
+		Blockbench.dispatchEvent('quit_session', {session: this});
+
+		ModelProject.all.forEach(project => {
+			if (project.EditSession == this) {
+				delete project.EditSession;
+			}
+		});
+		Interface.tab_bar.$forceUpdate();
+
 		if (!this.active) return;
-		
-		Blockbench.dispatchEvent('quit_session', {})
+
 		if (this.hosting) {
 			this.sendAll('command', 'quit_session')
 		} else {
 			this.host.close()
 		}
-		ModelProject.all.forEach(project => {
-			if (project.EditSession == this) {
-				delete project.EditSession;
-			}
-		})
 		setTimeout(() => {
 			this.setState(false)
 			this.chat_history.purge()
@@ -384,10 +400,15 @@ EditSession.Client = class {
 			this.conn.on('close', () => {
 				scope.disconnect()
 			})
-			this.conn.on('error', (e) => {
-				scope.disconnect()
-				this.conn.close()
-				console.error(e)
+			this.conn.on('error', (error) => {
+				scope.disconnect();
+				this.conn.close();
+				Blockbench.showMessageBox({
+					title: 'dialog.edit_session.title',
+					icon: 'signal_wifi_bad',
+					message: 'An error occurred in the edit session\n\nError: ' + error.type
+				})
+				console.error({...error});
 			})
 			Blockbench.dispatchEvent('user_joins_session', this)
 		}
