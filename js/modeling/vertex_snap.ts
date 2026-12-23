@@ -29,8 +29,8 @@ export const Vertexsnap = {
 		if (element.visibility === false) return;
 		let mesh = element.mesh as THREE.Mesh;
 
-		Interface.preview.removeEventListener("mousemove", Vertexsnap.hoverCanvas)
-		Interface.preview.addEventListener("mousemove", Vertexsnap.hoverCanvas)
+		Interface.preview.removeEventListener("mousemove", Vertexsnap.hoverCanvas);
+		Interface.preview.addEventListener("mousemove", Vertexsnap.hoverCanvas);
 
 		if ('vertex_points' in mesh == false) {
 			mesh.updateMatrixWorld()
@@ -61,8 +61,7 @@ export const Vertexsnap = {
 			vectors.push([0, 0, 0]);
 			
 			let points = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial().copy(Canvas.meshVertexMaterial));
-			// @ts-expect-error
-			points.element_uuid = element.uuid;
+			points.userData.element_uuid = element.uuid;
 			// @ts-expect-error
 			points.vertices = vectors;
 			let vector_positions = [];
@@ -114,7 +113,7 @@ export const Vertexsnap = {
 			let points = el.mesh.vertex_points;
 			let colors = [];
 			for (let i = 0; i < points.geometry.attributes.position.count; i++) {
-				let color;
+				let color: THREE.Color;
 				if (data && data.element == el && data.type == 'vertex' && data.vertex_index == i) {
 					color = gizmo_colors.outline;
 				} else {
@@ -150,9 +149,9 @@ export const Vertexsnap = {
 	},
 	select() {
 		Vertexsnap.clearVertexGizmos()
-		Outliner.selected.forEach(function(element) {
-			Vertexsnap.addVertices(element)
-		})
+		for (let element of Outliner.selected) {
+			Vertexsnap.addVertices(element);
+		}
 		for (let group of Group.multi_selected) {
 			Vertexsnap.addVertices(group);
 		}

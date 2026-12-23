@@ -704,8 +704,7 @@ export class Preview {
 				keyframe: keyframe
 			}
 		} else if (intersect_object.type == 'Points') {
-			// @ts-expect-error
-			var element = OutlinerNode.uuids[intersect_object.element_uuid] as OutlinerElement;
+			var element = OutlinerNode.uuids[intersect_object.userData.element_uuid] as OutlinerElement;
 			let vertex = element instanceof Mesh
 				? Object.keys(element.vertices)[intersect.index]
 				// @ts-expect-error
