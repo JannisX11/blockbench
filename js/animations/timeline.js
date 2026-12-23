@@ -1890,12 +1890,12 @@ Interface.definePanels(() => {
 											<div class="keyframe_bezier_handle"
 												:style="getBezierHandleStyle(keyframe, 'left')"
 												:title="'${tl('generic.left')}: ' + trimFloatNumber(keyframe.bezier_left_time[graph_editor_axis_number], 2) + ' ⨉ ' + trimFloatNumber(keyframe.bezier_left_value[graph_editor_axis_number])"
-												@mousedown="dragBezierHandle(keyframe, 'left', $event)" @touchstart="dragBezierHandle('left', $event)"
+												@mousedown="dragBezierHandle(keyframe, 'left', $event)" @touchstart="dragBezierHandle(keyframe, 'left', $event)"
 											></div>
 											<div class="keyframe_bezier_handle"
 												:style="getBezierHandleStyle(keyframe, 'right')"
 												:title="'${tl('generic.right')}: ' + trimFloatNumber(keyframe.bezier_right_time[graph_editor_axis_number], 2) + ' ⨉ ' + trimFloatNumber(keyframe.bezier_right_value[graph_editor_axis_number])"
-												@mousedown="dragBezierHandle(keyframe, 'right', $event)" @touchstart="dragBezierHandle('right', $event)"
+												@mousedown="dragBezierHandle(keyframe, 'right', $event)" @touchstart="dragBezierHandle(keyframe, 'right', $event)"
 											></div>
 										</template>
 									</div>
