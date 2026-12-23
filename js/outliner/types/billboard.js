@@ -706,31 +706,23 @@ new NodePreviewController(Billboard, {
 
 		this.dispatchEvent('update_painting_grid', {element: cube});
 	},
-	viewportRectangleOverlap(element, {projectPoint, rect_start, rect_end, preview}) {
+	viewportRectangleOverlap(element, {projectEdge, rect_start, rect_end, preview}) {
 		let {mesh} = element;
-		let vector = Reusable.vec2;
 
 		let vertices = [
 			[element.size[0]/2, -element.size[1]/2, 0],
 			[element.size[0]/2, element.size[1]/2, 0],
 			[-element.size[0]/2, -element.size[1]/2, 0],
 			[-element.size[0]/2, element.size[1]/2, 0],
-		].map(coords => {
-			//coords.V3_subtract(element.origin);
-			vector.fromArray(coords);
-			mesh.localToWorld(vector);
-			return projectPoint(vector);
-		})
-		let is_on_screen = vertices.find(vertex => {
-			return (vertex[0] >= 0 && vertex[0] <= preview.width
-				 && vertex[1] >= 0 && vertex[1] <= preview.height);
-		})
-		return is_on_screen && (
-			   lineIntersectsReactangle(vertices[0], vertices[1], rect_start, rect_end)
-			|| lineIntersectsReactangle(vertices[1], vertices[2], rect_start, rect_end)
-			|| lineIntersectsReactangle(vertices[2], vertices[3], rect_start, rect_end)
-			|| lineIntersectsReactangle(vertices[3], vertices[0], rect_start, rect_end)
-		);
+		].map(coords => mesh.localToWorld(new THREE.Vector3().fromArray(coords)));
+		let edges = [
+			[0, 1], [1, 2], [2, 3], [3, 0],
+		].map(([a, b]) => projectEdge(vertices[a], vertices[b])).filter(edge => edge);
+		let is_on_screen = edges.some(edge => edge.some(point => {
+			return (point[0] >= 0 && point[0] <= preview.width
+				 && point[1] >= 0 && point[1] <= preview.height);
+		}));
+		return is_on_screen && edges.some(edge => lineIntersectsReactangle(edge[0], edge[1], rect_start, rect_end));
 	}
 })
 
