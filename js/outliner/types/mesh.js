@@ -1,5 +1,6 @@
 import { Property } from "../../util/property";
 import { Face } from "../abstract/face";
+import { getMeshEdgeKey } from "../../modeling/mesh/util";
 
 export class MeshFace extends Face {
 	constructor(mesh, data) {
@@ -1596,9 +1597,10 @@ new NodePreviewController(Mesh, {
 
 		} else if (BarItems.selection_mode.value == 'vertex' && element.selected) {
 			let colors = [];
+			let selected_vertex_set = new Set(selected_vertices);
 			for (let key in element.vertices) {
 				let color;
-				if (selected_vertices.includes(key)) {
+				if (selected_vertex_set.has(key)) {
 					color = white;
 				} else {
 					color = gizmo_colors.grid;
@@ -1627,6 +1629,7 @@ new NodePreviewController(Mesh, {
 			let is_seam_tool = Toolbox.selected.id === 'seam_tool';
 			let selection_mode = BarItems.selection_mode.value;
 			if (!Modes.edit) selection_mode = 'object';
+			let selected_edge_keys = selection_mode == 'edge' && new Set(selected_edges.map(edge => getMeshEdgeKey(edge[0], edge[1])));
 			mesh.outline.vertex_order.forEach((key, i) => {
 				let key_b = Modes.edit && mesh.outline.vertex_order[i + ((i%2) ? -1 : 1) ];
 				let color = gizmo_colors.grid;
@@ -1637,7 +1640,7 @@ new NodePreviewController(Mesh, {
 						break;
 					}
 					case 'edge': {
-						if (selected_edges.find(edge => sameMeshEdge([key, key_b], edge))) {
+						if (selected_edge_keys.has(getMeshEdgeKey(key, key_b))) {
 							color = white;
 							selected = true;
 						}

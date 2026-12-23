@@ -1,4 +1,5 @@
 import { currentwindow } from "./native_apis";
+import { getMeshEdgeKey } from "./modeling/mesh/util";
 
 window.osfs = '/'
 window.open_dialog = false;
@@ -203,12 +204,13 @@ export function updateSelection(options = {}) {
 	if (Toolbox.selected.id == 'seam_tool' && Mesh.selected[0]) {
 		let value;
 		let selected_edges = Mesh.selected[0].getSelectedEdges();
+		let selected_edge_keys = new Set(selected_edges.map(edge => getMeshEdgeKey(edge[0], edge[1])));
 		Mesh.selected[0].forAllFaces((face) => {
 			if (value == '') return;
 			let vertices = face.getSortedVertices();
 			vertices.forEach((vkey_a, i) => {
 				let vkey_b = vertices[i+1] || vertices[0];
-				if (selected_edges.find(edge => sameMeshEdge(edge, [vkey_a, vkey_b]))) {
+				if (selected_edge_keys.has(getMeshEdgeKey(vkey_a, vkey_b))) {
 					let seam = Mesh.selected[0].getSeam([vkey_a, vkey_b]) || 'auto';
 					if (value == undefined) {
 						value = seam;
