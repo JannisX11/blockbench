@@ -431,7 +431,7 @@ export const ColorPanel = {
 								var abv = pots[pot][i+1];
 								var distance = colorDistance(col, abv);
 								if (distance < formData.threshold) {
-									if (col.count < col.count) {
+									if (col.count < abv.count) {
 										pots[pot].splice(i, 1);
 									} else {
 										pots[pot].splice(i+1, 1);
