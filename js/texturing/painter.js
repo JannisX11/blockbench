@@ -1389,13 +1389,13 @@ export const Painter = {
 			let {ctx, offset} = Painter.current;
 			ctx.clearRect(0, 0, canvas.width, canvas.height);
 			ctx.drawImage(Painter.current.clear, ...Painter.current.clear_offset)
-			if (Painter.lock_alpha) {
-				ctx.globalCompositeOperation = 'source-atop';
-			}
 			let layer = texture.getActiveLayer();
 			if (layer) {
-				let initial_offset = offset.slice();
 				layer.expandTo([0, 0], [texture.width, texture.height]);
+			}
+			// Set after expanding; resizing the layer canvas resets the context state
+			if (Painter.lock_alpha) {
+				ctx.globalCompositeOperation = 'source-atop';
 			}
 
 			function drawGradient(start_x, start_y, x, y, uvTag) {
