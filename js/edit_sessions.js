@@ -547,6 +547,7 @@ Interface.definePanels(function() {
 	new Panel('chat', {
 		icon: 'chat',
 		condition: {method() {return Project.EditSession && Project.EditSession.active}},
+		growable: true,
 		default_position: {
 			slot: 'right_bar',
 			float_position: [0, 0],
