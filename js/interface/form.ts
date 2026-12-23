@@ -1102,6 +1102,47 @@ FormElement.types.checkbox = class FormElementCheckbox extends FormElement {
 		return false;
 	}
 };
+/*FormElement.types.checklist = class FormElementChecklist extends FormElement {
+	//input: HTMLInputElement
+	list: HTMLOListElement
+	build(bar: HTMLDivElement) {
+		super.build(bar);
+		this.list = Interface.createElement('ol');
+
+		for (let key in this.options.list) {
+			this.input = Interface.createElement('input', {
+				type: 'checkbox',
+				class: 'focusable_input' + (this.options.style == 'toggle_switch' ? ' toggle_switch' : ''),
+				id: this.id,
+			})
+			this.input.checked = this.options.value;
+			bar.append(this.input)
+			this.input.addEventListener('change', () => {
+				this.change();
+			})
+		}
+	}
+	setValue(value: Record<string, boolean>) {
+		this.input.checked = value;
+	}
+	getValue(): Record<string, boolean> {
+		return this.input.checked;
+	}
+	getDefault() {
+		return false;
+	}
+};
+form: {
+	checklist: {
+		tpye: 'checklist',
+		options: {
+			'': {label: 'test', description: 'string'}
+		}
+	}
+}
+result = {
+	key: false
+}*/
 
 class FormElementFile extends FormElement {
 	file: Filesystem.FileResult
