@@ -56,7 +56,7 @@ function flipCopyKeyframes(options: FlipCopyKeyframesOptions):
 					console.log(`Animation Flipping: Unable to find opposite bone for ${animator.name}`)
 					return;
 				}
-				opposite_animator = animation.getBoneAnimator(opposite_bone);
+				opposite_animator = animation.getBoneAnimator(opposite_bone) as any;
 			}
 			if (opposite_animator == animator && options.mirror_animating) return;
 
@@ -219,7 +219,7 @@ BARS.defineActions(function() {
 	new Action('flip_animation', {
 		icon: 'transfer_within_a_station',
 		category: 'animation',
-		condition: {modes: ['animate'], method: () => Animation.selected},
+		condition: {modes: ['animate'], method: () => !!Animation.selected},
 		click() {
 
 			if (!Animation.selected) {

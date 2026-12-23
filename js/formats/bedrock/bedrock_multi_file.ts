@@ -459,7 +459,7 @@ function applyDefaultPose(data: DefaultPoseConfig, node: OutlinerNode) {
 	let bone_data = data[node.name.toLowerCase()];
 	if (!bone_data) return;
 	if (bone_data.rotation) {
-		node.mesh.rotation.fromArray(bone_data.rotation.map(Math.degToRad));
+		node.mesh.rotation.fromArray(bone_data.rotation.map(Math.degToRad) as ArrayVector3);
 		Animator._last_values.rotation = bone_data.rotation.slice() as ArrayVector3;
 	}
 	if (bone_data.position) {

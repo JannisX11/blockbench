@@ -1,6 +1,7 @@
 import { Filesystem } from "../file_system";
-import { Animation, AnimationItem } from "./animation";
+import { Animation } from "./animation";
 import { AnimationController } from "./animation_controllers";
+import { AnimationItem } from "./animation_item";
 
 type FileResult = Filesystem.FileResult;
 

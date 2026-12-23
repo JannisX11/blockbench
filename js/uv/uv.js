@@ -1,6 +1,7 @@
 import { editUVSizeDialog } from "./uv_size";
 import { PointerTarget } from "../interface/pointer_target";
 import { dragHelper } from "../util/drag_helper";
+import { definePanels } from "../interface/panels";
 
 // Image manipulation helpers for UV+texture transforms
 function flipImageDataH(imageData) {
@@ -2752,7 +2753,7 @@ BARS.defineActions(function() {
 })
 
 
-Interface.definePanels(function() {
+definePanels(function() {
 
 	UVEditor.panel = new Panel('uv', {
 		icon: 'photo_size_select_large',
@@ -2809,6 +2810,7 @@ Interface.definePanels(function() {
 				centered_view: true,
 				checkerboard: settings.uv_checkerboard.value,
 				pixel_grid: settings.painting_grid.value,
+				tiling_grid: false,
 				uv_overlay: BarItems.paint_mode_uv_overlay.value,
 				texture: 0,
 				layer: null,
@@ -2955,6 +2957,10 @@ Interface.definePanels(function() {
 			},
 			methods: {
 				tl,
+				isTilingVisible() {
+					if (!this.texture) return false;
+					return (this.overlay_canvas_mode == 'tiled' && this.mode == 'paint') || (this.texture.wrap_mode == 'repeat' && this.mode == 'uv');
+				},
 				projectResolution() {
 					editUVSizeDialog(Format.per_texture_uv_size ? {texture: UVEditor.texture} : {project: true});
 				},
@@ -3003,6 +3009,7 @@ Interface.definePanels(function() {
 					this.updateTexture();
 				},
 				updateTexture() {
+					// Choose texture
 					let texture;
 					let texture_meshes = TextureMesh.selected;
 					if (texture_meshes.length && !UVEditor.getMappableElements().length) {
@@ -3013,14 +3020,22 @@ Interface.definePanels(function() {
 						let elements = UVEditor.getMappableElements();
 						if (elements.length) {
 							for (let element of elements) {
-								let face = element.faces[ UVEditor.getSelectedFaces(element)[0] || Object.keys(element.faces)[0] ];
-								if (face) texture = face.getTexture() || texture;
+								let face_keys = UVEditor.getSelectedFaces(element);
+								if (!face_keys || !face_keys[0]) face_keys = Object.keys(element.faces);
+								for (let fkey of face_keys) {
+									let face = element.faces[fkey];
+									if (!face || face.texture === null) continue;
+									texture = face.getTexture() || texture;
+									if (texture) break;
+								}
 								if (texture) break;
 							}
 						} else if (Modes.paint) {
 							texture = Texture.getDefault();
 						}
 					}
+
+					// Assign texture
 					if (texture === null) {
 						this.texture = null;
 					} else if (texture instanceof Texture && BarItems.view_mode.value == 'material' && texture?.getGroup()?.getTextures()?.includes(Texture.selected)) {
@@ -4094,7 +4109,9 @@ Interface.definePanels(function() {
 						})
 					})
 					let min = this.getSelectedUVBoundingBox();
-					let bounding_size = [min[2]-min[0], min[3]-min[1]]
+					let bounding_size = [min[2]-min[0], min[3]-min[1]];
+					if (Math.abs(bounding_size[0]) < 0.01) bounding_size[0] = 1;
+					if (Math.abs(bounding_size[1]) < 0.01) bounding_size[1] = 1;
 
 					let total_offset = [0, 0];
 					let total_offset_y = 0;
@@ -4212,8 +4229,8 @@ Interface.definePanels(function() {
 					return (uv_coord / this.uv_resolution[0] * this.inner_width + offset) + 'px';
 				},
 				toTexturePixels(tex_coord, axis, offset = 0) {
-					if (axis == 1 && this.texture.currentFrame > 0) {
-						return ((tex_coord / this.texture.width - this.texture.currentFrame) * this.inner_width + offset) + 'px';
+					if (axis == 1 && this.texture.frameCount && this.texture.currentFrame > 0) {
+						return ((tex_coord - this.texture.currentFrame * this.texture.display_height) / this.texture.width * this.inner_width + offset) + 'px';
 					} else {
 						return (tex_coord / this.texture.width * this.inner_width + offset) + 'px';
 					}
@@ -4276,10 +4293,19 @@ Interface.definePanels(function() {
 				isScalingAvailable() {
 					let element = this.mappable_elements[0];
 					if (element?.getTypeBehavior('cube_faces')) {
-						return UVEditor.isFaceUV() && UVEditor.getSelectedFaces(element).some(fkey => element.faces[fkey] && element.faces[fkey].texture !== null);
+						if (!UVEditor.isFaceUV()) return false;
+						if (!UVEditor.getSelectedFaces(element).some(fkey => element.faces[fkey] && element.faces[fkey].texture !== null)) {
+							return false;
+						}
+						return true;
 
 					} else if (this.mappable_elements[0] instanceof Mesh) {
-						return this.mappable_elements[0].getSelectedFaces().length > 0;
+						if (this.mappable_elements[0].getSelectedFaces().length == 0) return false;
+						let bounding_box = this.getSelectedUVBoundingBox(false);
+						if (bounding_box[0] == bounding_box[2] && bounding_box[1] == bounding_box[3]) {
+							return false;
+						}
+						return true;
 					}
 				},
 				isRotatingAvailable() {
@@ -4377,7 +4403,7 @@ Interface.definePanels(function() {
 				getTextureSelectionPolygon() {
 					return this.texture_selection_polygon.map((point, i) => {
 						let x = point[0] / this.texture.width * this.inner_width;
-						let y = point[1] / this.texture.width * this.inner_width;
+						let y = (point[1] - (this.texture.frameCount ? this.texture.currentFrame * this.texture.display_height : 0)) / this.texture.width * this.inner_width;
 						return `${i?'L':'M'}${x+1} ${y+1}`;
 					}).join(' ');
 				},
@@ -5186,6 +5212,10 @@ Interface.definePanels(function() {
 							<div ref="texture_canvas_wrapper" id="texture_canvas_wrapper" :key="'texture_canvas_wrapper'" v-show="texture && texture.error != 1"></div>
 							<img style="object-fit: fill; opacity: 0.02; mix-blend-mode: screen;" v-if="texture == 0 && !box_uv" src="./assets/missing_blend.png">
 
+							<svg id="uv_tiling_grid" viewBox="0 0 3 3" preserveAspectRatio="none" v-if="tiling_grid && isTilingVisible()">
+								<path d="M1 0V3M2 0V3M0 1H3M0 2H3" />
+							</svg>
+
 							<svg id="uv_texture_grid" v-if="pixel_grid && mode == 'paint' && texture && texture.width">
 								<path :d="textureGrid" :style="{strokeWidth: textureGridStroke}" />
 								<path :d="textureGridBold" class="bold_grid" />
@@ -5224,7 +5254,7 @@ Interface.definePanels(function() {
 
 							<svg id="texture_selection_polygon" v-if="texture_selection_polygon.length">
 								<path :d="getTextureSelectionPolygon()" />
-								<circle :cx="texture_selection_polygon[0][0] / texture.width * inner_width + 1" :cy="texture_selection_polygon[0][1] / texture.width * inner_width + 1" r="7" :class="{closed: isSelectionPolygonClosed()}" />
+								<circle :cx="texture_selection_polygon[0][0] / texture.width * inner_width + 1" :cy="(texture_selection_polygon[0][1] - (texture.frameCount ? texture.currentFrame * texture.display_height : 0)) / texture.width * inner_width + 1" r="7" :class="{closed: isSelectionPolygonClosed()}" />
 							</svg>
 
 							<svg id="uv_selection_outline" v-if="mode == 'paint'">

@@ -84,6 +84,7 @@ interface AnimationControllerOptions {
 	uuid?: string
 	path?: string
 	initial_state?: string
+	saved?: boolean
 }
 
 /**
@@ -106,7 +107,8 @@ declare class AnimationController extends AnimationItem {
 	compileForBedrock(): any
 	save(): this | undefined
 	select(): this | undefined
-	createUniqueName(references: AnimationController[]): string | boolean
+	getShortName(): string
+	createUniqueName(references?: AnimationController[]): string | boolean
 	rename(): this
 	/**
 	 * Adds the animation controller to the current project and to the interface
@@ -121,4 +123,6 @@ declare class AnimationController extends AnimationItem {
 	updatePreview(): void
 	togglePlayingState(state?: boolean): boolean
 	showContextMenu(event: Event | HTMLElement): void
+	static selected: AnimationController | null
+	static all: AnimationController[]
 }

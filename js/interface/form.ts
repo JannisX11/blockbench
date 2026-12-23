@@ -563,7 +563,7 @@ FormElement.types.text = class FormElementText extends FormElement {
 				node.value = value;
 				list.append(node);
 			}
-			bar.append(list[0]);
+			bar.append(list);
 		}
 		if (this.options.type == 'password') {
 
@@ -685,7 +685,7 @@ FormElement.types.outliner_node = class FormElementOutlinerNode extends FormElem
 	build(bar: HTMLDivElement) {
 		super.build(bar);
 		let scope = this;
-		this.select_input = new Interface.CustomElements.SelectInput(this.id, {
+		this.select_input = new Interface.CustomElements.SelectInput<any>(this.id, {
 			get options() {
 				let nodes = scope.options.getOutlinerNodes();
 				let options = {};
@@ -701,7 +701,7 @@ FormElement.types.outliner_node = class FormElementOutlinerNode extends FormElem
 				return options;
 			},
 			display_icon: true,
-			value: this.options.value || this.options.default,
+			default: this.options.value || this.options.default,
 			onInput() {
 				scope.change();
 			}
@@ -1102,6 +1102,47 @@ FormElement.types.checkbox = class FormElementCheckbox extends FormElement {
 		return false;
 	}
 };
+/*FormElement.types.checklist = class FormElementChecklist extends FormElement {
+	//input: HTMLInputElement
+	list: HTMLOListElement
+	build(bar: HTMLDivElement) {
+		super.build(bar);
+		this.list = Interface.createElement('ol');
+
+		for (let key in this.options.list) {
+			this.input = Interface.createElement('input', {
+				type: 'checkbox',
+				class: 'focusable_input' + (this.options.style == 'toggle_switch' ? ' toggle_switch' : ''),
+				id: this.id,
+			})
+			this.input.checked = this.options.value;
+			bar.append(this.input)
+			this.input.addEventListener('change', () => {
+				this.change();
+			})
+		}
+	}
+	setValue(value: Record<string, boolean>) {
+		this.input.checked = value;
+	}
+	getValue(): Record<string, boolean> {
+		return this.input.checked;
+	}
+	getDefault() {
+		return false;
+	}
+};
+form: {
+	checklist: {
+		tpye: 'checklist',
+		options: {
+			'': {label: 'test', description: 'string'}
+		}
+	}
+}
+result = {
+	key: false
+}*/
 
 class FormElementFile extends FormElement {
 	file: Filesystem.FileResult

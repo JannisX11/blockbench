@@ -28,6 +28,7 @@ export const ExperimentalSettings = {
 			onConfirm(result) {
 				Object.assign(ExperimentalSettings.values, result);
 				StateMemory.set('experimental_settings', ExperimentalSettings.values);
+				Blockbench.dispatchEvent('change_experimental_settings', {values: result});
 			}
 		});
 		dialog.show();

@@ -260,7 +260,7 @@ export class Cube extends OutlinerElement {
 	markAsSelected(...args) {
 		let was_selected = this.selected;
 		super.markAsSelected(...args);
-		if (!was_selected && Cube.selected[0]) {
+		if (!was_selected && Cube.hasSelected()) {
 			let other_selected_faces = UVEditor.selected_faces.slice();
 			let own_selected_faces = UVEditor.getSelectedFaces(this, true);
 			if (other_selected_faces?.length && !own_selected_faces?.length) {
@@ -909,13 +909,13 @@ export class Cube extends OutlinerElement {
 			let difference = modify(before) - before;
 			if (negative) difference *= -1;
 
+			if (Format.integer_size) {
+				difference = (Math.round(before + difference*2) - before) / 2;
+			}
+
 			let from = center - (before/2) - difference;
 			let to = center + (before/2) + difference;
 
-			if (Format.integer_size) {
-				from = Math.round(from-this.from[axis])+this.from[axis];
-				to = Math.round(to-this.to[axis])+this.to[axis];
-			}
 			this.from[axis] = from;
 			this.to[axis] = to;
 			if (from > to && !(settings.negative_size.value || allow_negative)) {
@@ -1146,7 +1146,7 @@ new NodePreviewController(Cube, {
 		let mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), Canvas.emptyMaterials[0]);
 		Project.nodes_3d[element.uuid] = mesh;
 		mesh.name = element.uuid;
-		mesh.type = 'cube';
+		mesh.userData.type = 'cube';
 		mesh.isElement = true;
 		mesh.visible = element.visibility;
 		mesh.rotation.order = Format.euler_order
@@ -1571,26 +1571,46 @@ new NodePreviewController(Cube, {
 	viewportRectangleOverlap(element, {projectPoint, rect_start, rect_end, preview}) {
 		let {mesh} = element;
 		let vector = Reusable.vec2;
-		var adjustedFrom = element.from.slice();
-		var adjustedTo = element.to.slice();
-		adjustFromAndToForInflateAndStretch(adjustedFrom, adjustedTo, element);
 
-		let vertices = [
-			[adjustedFrom[0] , adjustedFrom[1] , adjustedFrom[2] ],
-			[adjustedFrom[0] , adjustedFrom[1] , adjustedTo[2]   ],
-			[adjustedFrom[0] , adjustedTo[1]   , adjustedTo[2]   ],
-			[adjustedFrom[0] , adjustedTo[1]   , adjustedFrom[2] ],
-			[adjustedTo[0]   , adjustedFrom[1] , adjustedFrom[2] ],
-			[adjustedTo[0]   , adjustedFrom[1] , adjustedTo[2]   ],
-			[adjustedTo[0]   , adjustedTo[1]   , adjustedTo[2]   ],
-			[adjustedTo[0]   , adjustedTo[1]   , adjustedFrom[2] ],
-		].map(coords => {
-			coords.V3_subtract(element.origin);
-			vector.fromArray(coords);
-			mesh.localToWorld(vector);
-			return projectPoint(vector);
-		})
-		let is_on_screen = vertices.find(vertex => {
+		let vertices = NodePreviewController.ProjectedVerticesCache.get(element.uuid);
+		if (!vertices) {
+			var adjustedFrom = element.from.slice();
+			var adjustedTo = element.to.slice();
+			adjustFromAndToForInflateAndStretch(adjustedFrom, adjustedTo, element);
+			vertices = [
+				[adjustedFrom[0] , adjustedFrom[1] , adjustedFrom[2] ],
+				[adjustedFrom[0] , adjustedFrom[1] , adjustedTo[2]   ],
+				[adjustedFrom[0] , adjustedTo[1]   , adjustedTo[2]   ],
+				[adjustedFrom[0] , adjustedTo[1]   , adjustedFrom[2] ],
+				[adjustedTo[0]   , adjustedFrom[1] , adjustedFrom[2] ],
+				[adjustedTo[0]   , adjustedFrom[1] , adjustedTo[2]   ],
+				[adjustedTo[0]   , adjustedTo[1]   , adjustedTo[2]   ],
+				[adjustedTo[0]   , adjustedTo[1]   , adjustedFrom[2] ],
+			].map(coords => {
+				coords.V3_subtract(element.origin);
+				vector.fromArray(coords);
+				mesh.localToWorld(vector);
+				return projectPoint(vector);
+			});
+			NodePreviewController.ProjectedVerticesCache.set(element.uuid, vertices);
+		}
+
+		// Min max overlap with rectangle
+		let min = [Infinity, Infinity];
+		let max = [-Infinity, -Infinity];
+		for (let vertex of vertices) {
+			min[0] = Math.min(min[0], vertex[0]);
+			min[1] = Math.min(min[1], vertex[1]);
+			max[0] = Math.max(max[0], vertex[0]);
+			max[1] = Math.max(max[1], vertex[1]);
+		}
+		let no_overlap = (min[0] > rect_end[0] || rect_start[0] > max[0]) ||
+						 (min[1] > rect_end[1] || rect_start[1] > max[1]);
+		if (no_overlap) {
+			return false;
+		}
+
+		let is_on_screen = vertices.some(vertex => {
 			return (vertex[0] >= 0 && vertex[0] <= preview.width
 				 && vertex[1] >= 0 && vertex[1] <= preview.height);
 		})
@@ -1619,56 +1639,75 @@ BARS.defineActions(function() {
 		icon: 'add_box',
 		category: 'edit',
 		condition: () => Modes.edit,
-		click: function () {
-			
-			Undo.initEdit({outliner: true, elements: [], selection: true});
-			var base_cube = new Cube({
-				autouv: (settings.autouv.value ? 1 : 0)
-			}).init()
-			if (!base_cube.box_uv) base_cube.mapAutoUV()
-			let group = getCurrentGroup();
-			if (group) {
-				base_cube.addTo(group)
-				base_cube.scope = group.scope;
-				if (settings.inherit_parent_color.value) base_cube.color = group.color;
-			}
-
-			if (Texture.all.length && Format.single_texture) {
-				for (var face in base_cube.faces) {
-					base_cube.faces[face].texture = Texture.getDefault().uuid
+		click() {
+			let color = Math.floor(Math.random() * markerColors.length);
+			function add(amended, options) {
+				Undo.initEdit({outliner: true, elements: [], selection: true}, amended);
+				var base_cube = new Cube({
+					autouv: (settings.autouv.value ? 1 : 0),
+					color
+				}).init()
+				if (!base_cube.box_uv) base_cube.mapAutoUV()
+				let group = getCurrentGroup();
+				if (group) {
+					base_cube.addTo(group)
+					base_cube.scope = group.scope;
+					if (settings.inherit_parent_color.value) base_cube.color = group.color;
 				}
-				UVEditor.loadData()
-			}
-			if (Format.bone_rig) {
-				var pos1 = group ? group.origin.slice() : [0, 0, 0];
-				let size = Settings.get('default_cube_size');
-				if (size % 2 == 0) {
-					base_cube.extend({
-						from:[ pos1[0] - size/2, pos1[1] - 0,    pos1[2] - size/2 ],
-						to:[   pos1[0] + size/2, pos1[1] + size, pos1[2] + size/2 ],
-						origin: pos1.slice()
-					})
+
+				if (Texture.all.length && Format.single_texture) {
+					for (let face in base_cube.faces) {
+						base_cube.faces[face].texture = Texture.getDefault().uuid
+					}
+					UVEditor.loadData()
+				}
+				let size = options.width;
+				if (Format.bone_rig) {
+					let pos1 = group ? group.origin.slice() : [0, 0, 0];
+					if (size <= 1) {
+						base_cube.extend({
+							from:[ pos1[0], pos1[1], pos1[2] ],
+							to:[   pos1[0]+size, pos1[1]+size, pos1[2]+size ],
+							origin: pos1.slice()
+						})
+					} else {
+						base_cube.extend({
+							from:[ pos1[0] - size/2, pos1[1] - 0,    pos1[2] - size/2 ],
+							to:[   pos1[0] + size/2, pos1[1] + size, pos1[2] + size/2 ],
+							origin: pos1.slice()
+						})
+					}
 				} else {
 					base_cube.extend({
-						from:[ pos1[0], pos1[1], pos1[2] ],
-						to:[   pos1[0]+size, pos1[1]+size, pos1[2]+size ],
-						origin: pos1.slice()
+						to: [ size, size, size ],
 					})
 				}
+
+				unselectAllElements()
+				base_cube.select()
+				Canvas.updateView({elements: [base_cube], element_aspects: {transform: true, geometry: true, faces: true}})
+				Undo.finishEdit('Add cube', {outliner: true, elements: Outliner.selected, selection: true});
+				Blockbench.dispatchEvent( 'add_cube', {object: base_cube} )
+
+				Vue.nextTick(function() {
+					if (settings.create_rename.value) {
+						base_cube.rename()
+					}
+				})
+				return base_cube
 			}
+			add(false, {width: Settings.get('default_cube_size')});
 
-			unselectAllElements()
-			base_cube.select()
-			Canvas.updateView({elements: [base_cube], element_aspects: {transform: true, geometry: true, faces: true}})
-			Undo.finishEdit('Add cube', {outliner: true, elements: Outliner.selected, selection: true});
-			Blockbench.dispatchEvent( 'add_cube', {object: base_cube} )
-
-			Vue.nextTick(function() {
-				if (settings.create_rename.value) {
-					base_cube.rename()
-				}
+			Undo.amendEdit({
+				width: {
+					label: 'panel.element.size',
+					type: 'num_slider',
+					value: Settings.get('default_cube_size'),
+					min: 1, max: 64, interval_type: 'position'
+				},
+			}, result => {
+				add(true, result);
 			})
-			return base_cube
 		}
 	})
 

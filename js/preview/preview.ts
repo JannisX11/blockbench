@@ -302,9 +302,11 @@ export class Preview {
 		}
 		(menu.querySelector('.preview_view_options') as HTMLElement).onclick = (event) => {
 			ViewOptionsDialog.show(menu);
-			let preview_rect = Interface.preview.getBoundingClientRect();
-			ViewOptionsDialog.object.style.left = 'auto';
-			ViewOptionsDialog.object.style.right = (window.innerWidth-preview_rect.right) + 'px';
+			if (!Blockbench.isMobile) {
+				let preview_rect = Interface.preview.getBoundingClientRect();
+				ViewOptionsDialog.object.style.left = 'auto';
+				ViewOptionsDialog.object.style.right = (window.innerWidth-preview_rect.right) + 'px';
+			}
 		}
 		(menu.querySelector('.preview_fullscreen_button') as HTMLElement).onclick = (event) => {
 			this.fullscreen();
@@ -400,6 +402,7 @@ export class Preview {
 				alpha: true,
 				preserveDrawingBuffer: true
 			});
+			this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
 		} catch (err) {
 			let error_element = document.querySelector('#loading_error_detail')
 			error_element.innerHTML = `Error creating WebGL context. Try to update your ${isApp ? 'graphics drivers' : 'web browser'}.`
@@ -701,8 +704,7 @@ export class Preview {
 				keyframe: keyframe
 			}
 		} else if (intersect_object.type == 'Points') {
-			// @ts-expect-error
-			var element = OutlinerNode.uuids[intersect_object.element_uuid] as OutlinerElement;
+			var element = OutlinerNode.uuids[intersect_object.userData.element_uuid] as OutlinerElement;
 			let vertex = element instanceof Mesh
 				? Object.keys(element.vertices)[intersect.index]
 				// @ts-expect-error
@@ -761,6 +763,12 @@ export class Preview {
 	get camera(): THREE.PerspectiveCamera | THREE.OrthographicCamera {
 		return this.isOrtho ? this.camOrtho : this.camPers;
 	}
+	/**
+	 * Switch the projection mode between perspective and orthographic
+	 * @param orthographic Projection mode: true for orthographic, false for perspective
+	 * @param toggle Whether this is used to toggle directly between view modes. If true, it tries to match the previous camera distance
+	 * @returns 
+	 */
 	setProjectionMode(orthographic: boolean, toggle?: boolean): this {
 		let position = this.camera.position;
 		this.isOrtho = !!orthographic;
@@ -1064,11 +1072,11 @@ export class Preview {
 				Toolbox.selected.selectElements &&
 				Modes.selected instanceof Mode &&
 				Modes.selected.selectElements &&
-				!(Modes.paint && (BarItems.brush_lock_mode as BarSelect).value == 'selected_faces') &&
+				!(Modes.paint && BarItems.brush_lock_mode.value == 'selected_faces') &&
 				(data.type === 'element' || Toolbox.selected.id == 'knife_tool' || (data.type == 'line' && data.element instanceof SplineMesh))
 			) {
 				Undo.initSelection();
-				if (Toolbox.selected.selectFace && data.face && data.element.type != 'mesh' && data.element.type != 'spline' && !Modes.paint) {
+				if (Toolbox.selected.selectFace && data.face && data.element.type != 'mesh' && data.element.type != 'spline' && (!Modes.paint || BarItems.brush_lock_mode.value == 'none')) {
 					let face_selection = UVEditor.getSelectedFaces(data.element, true);
 					if (data.element.selected && (multi_select || group_select)) {
 						face_selection.safePush(data.face);
@@ -1077,7 +1085,7 @@ export class Preview {
 					}
 				}
 				Blockbench.dispatchEvent('canvas_select', data)
-				if (Modes.paint && !(Toolbox.selected.id == 'fill_tool' && (BarItems.fill_mode as BarSelect).value == 'selected_elements')) {
+				if (Modes.paint && !(Toolbox.selected.id == 'fill_tool' && BarItems.fill_mode.value == 'selected_elements')) {
 					// @ts-expect-error
 					event = {};
 				}
@@ -1435,7 +1443,7 @@ export class Preview {
 		}
 
 		let brush_cursor_3d = Toolbox.selected.brush?.size && Settings.get('brush_cursor_3d');
-		let use_screen_projection = Toolbox.selected.brush?.screen_space && (BarItems.screen_space_brush_projection as Toggle).value;
+		let use_screen_projection = Toolbox.selected.brush?.screen_space && BarItems.screen_space_brush_projection.value;
 
 		brush_cursor:
 		if (brush_cursor_3d && !use_screen_projection) {

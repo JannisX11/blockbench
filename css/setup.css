@@ -761,7 +761,7 @@
 	.numeric_input > div.tool {
 		position: absolute;
 		width: 18px;
-		right: 1px;
+		right: min(7px, 5%);
 		top: 0;
 		color: var(--color-subtle_text);
 		cursor: ew-resize;

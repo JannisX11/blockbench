@@ -404,7 +404,7 @@ export class MeshFace extends Face {
 		let uvb = new THREE.Vector2().fromArray(this.uv[vertices[1]]);
 		let uvc = new THREE.Vector2().fromArray(this.uv[vertices[2]]);
 
-		let uv = THREE.Triangle.getUV(vector, va, vb, vc, uva, uvb, uvc, new THREE.Vector2());
+		let uv = THREE.Triangle.getInterpolation(vector, va, vb, vc, uva, uvb, uvc, new THREE.Vector2());
 		return uv.toArray();
 	}
 	getCenter() {
@@ -1161,7 +1161,7 @@ new NodePreviewController(Mesh, {
 		mesh = new THREE.Mesh(geometry, Canvas.emptyMaterials[0]);
 		Project.nodes_3d[element.uuid] = mesh;
 		mesh.name = element.uuid;
-		mesh.type = element.type;
+		mesh.userData.type = element.type;
 		mesh.isElement = true;
 
 		mesh.geometry.setAttribute('highlight', new THREE.BufferAttribute(new Uint8Array(24), 1));
@@ -1180,7 +1180,7 @@ new NodePreviewController(Mesh, {
 
 		// Vertex Points
 		let points = new THREE.Points(new THREE.BufferGeometry(), Canvas.meshVertexMaterial);
-		points.element_uuid = element.uuid;
+		points.userData.element_uuid = element.uuid;
 		points.geometry.setAttribute('color', new THREE.Float32BufferAttribute(new Array(24).fill(1), 3));
 		mesh.vertex_points = points;
 		points.no_export = true;

@@ -6,6 +6,7 @@ import DisplayReferences from "./display_references";
 import VertShader from './../shaders/texture.vert.glsl';
 import FragShader from './../shaders/texture.frag.glsl';
 import { prepareShader } from "../shaders/shader";
+import { definePanels } from "../interface/panels.ts";
 
 var ground_timer = 0
 var display_presets;
@@ -546,11 +547,11 @@ export class refModel {
 			img.crossOrigin = '';
 			var mat = new THREE.ShaderMaterial({
 				uniforms: {
-					map: {type: 't', value: tex},
-					SHADE: {type: 'bool', value: settings.shading.value},
-					LIGHTCOLOR: {type: 'vec3', value: new THREE.Color().copy(Canvas.global_light_color).multiplyScalar(settings.brightness.value / 50)},
-					LIGHTSIDE: {type: 'int', value: Canvas.global_light_side},
-					EMISSIVE: {type: 'bool', value: false}
+					map: {value: tex},
+					SHADE: {value: settings.shading.value},
+					LIGHTCOLOR: {value: new THREE.Color().copy(Canvas.global_light_color).multiplyScalar(settings.brightness.value / 50)},
+					LIGHTSIDE: {value: Canvas.global_light_side},
+					EMISSIVE: {value: false}
 				},
 				vertexShader: prepareShader(VertShader),
 				fragmentShader: prepareShader(FragShader),
@@ -1379,24 +1380,27 @@ export function updateDisplaySkin(feedback) {
 	function setPSkin(skin, slim) {
 		if (displayReferenceObjects.refmodels.player.material) {
 			let {material} = displayReferenceObjects.refmodels.player;
+			let map = material.map ?? material.uniforms.map.value;
 	
-			material.map.image.src = skin;
-			material.map.needsUpdate = true;
-			material.map.onUpdate = function() {
-				material.map.onUpdate = null;
+			map.image.src = skin;
+			map.needsUpdate = true;
+			map.onUpdate = function() {
+				map.onUpdate = null;
 				displayReferenceObjects.refmodels.player.setModelVariant(slim ? 'alex' : 'steve')
 			};
 		}
 		if (PreviewModel.models.attachable_reference_player) {
 			let {material} = PreviewModel.models.attachable_reference_player;
-			material.map.image.src = skin;
-			material.map.needsUpdate = true;
+			let map = material.uniforms.map.value;
+			map.image.src = skin;
+			map.needsUpdate = true;
 			PreviewModel.models.attachable_reference_player.updateArmVariant(slim);
 		}
 		if (PreviewModel.models.minecraft_player) {
 			let {material} = PreviewModel.models.minecraft_player;
-			material.map.image.src = skin;
-			material.map.needsUpdate = true;
+			let map = material.uniforms.map.value;
+			map.image.src = skin;
+			map.needsUpdate = true;
 			PreviewModel.models.minecraft_player.updateArmVariant(slim);
 		}
 	}
@@ -1711,7 +1715,7 @@ BARS.defineActions(function() {
 	})
 })
 
-Interface.definePanels(function() {
+definePanels(function() {
 	
 	new Panel('display', {
 		icon: 'tune',

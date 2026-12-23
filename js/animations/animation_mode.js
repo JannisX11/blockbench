@@ -4,6 +4,8 @@ import { Mode } from "../modes";
 import { clipboard, fs } from "../native_apis";
 import { openMolangEditor } from "./molang_editor";
 import './mirror_animating'
+import { definePanels } from "../interface/panels";
+import { setupMolangParser } from "./molang";
 
 export const Animator = {
 	get possible_channels() {
@@ -168,7 +170,9 @@ export const Animator = {
 
 		function displayTime(time) {
 			Timeline.time = time;
-			let multiplier = animation.blend_weight ? Math.clamp(Animator.MolangParser.parse(animation.blend_weight), 0, Infinity) : 1;
+			let multiplier = (animation.blend_weight && settings.preview_blend_weight.value)
+				? Math.clamp(Animator.MolangParser.parse(animation.blend_weight), 0, Infinity)
+				: 1;
 
 			bone_stack.forEach(node => {
 				let mesh = node.mesh;
@@ -272,7 +276,7 @@ export const Animator = {
 			i++;
 			Timeline.time = time;
 			Animator.showDefaultPose(true);
-			Animator.stackAnimations(Animation.all.filter(a => a.playing), false);
+			Animator.stackAnimations(Animation.all.filter(a => a.playing), false, 0, {effects: false});
 			Animator.displayMeshDeformation();
 
 			elements.forEach(obj => {
@@ -297,7 +301,7 @@ export const Animator = {
 		}
 		Timeline.time = last_time;
 		Animator.showDefaultPose(true);
-		Animator.stackAnimations(Animation.all.filter(a => a.playing), false);
+		Animator.stackAnimations(Animation.all.filter(a => a.playing), false, 0, {effects: false});
 
 		scene.add(Animator.onion_skin_object);
 
@@ -312,7 +316,7 @@ export const Animator = {
 			}
 		}
 	},
-	stackAnimations(animations, in_loop, controller_blend_values = 0) {
+	stackAnimations(animations, in_loop, controller_blend_values = {}, options = {}) {
 		if (animations.length > 1 && Animation.selected && animations.includes(Animation.selected)) {
 			// Ensure selected animation is applied last so that transform gizmo gets correct pre rotation
 			animations = animations.slice();
@@ -328,7 +332,9 @@ export const Animator = {
 					return;
 				}
 				let ba = animation.getBoneAnimator(node);
-				let multiplier = animation.blend_weight ? Math.clamp(Animator.MolangParser.parse(animation.blend_weight), 0, Infinity) : 1;
+				let multiplier = (animation.blend_weight && settings.preview_blend_weight.value)
+					? Math.clamp(Animator.MolangParser.parse(animation.blend_weight), 0, Infinity)
+					: 1;
 				if (typeof controller_blend_values[animation.uuid] == 'number') multiplier *= controller_blend_values[animation.uuid];
 				if (anim_i == animations.length - 1) {
 					let mesh = node.mesh;
@@ -339,8 +345,7 @@ export const Animator = {
 			})
 		})
 
-		NullObject.all.forEach(node => {
-			if (!node.ik_target) return;
+		NullObjectAnimator.sortByIKDependencies(NullObject.all.filter(node => node.ik_target)).forEach(node => {
 			animations.forEach((animation, anim_i) => {
 				if (animation.loop == 'once' && Timeline.time > animation.length && animation.length) {
 					return;
@@ -355,12 +360,14 @@ export const Animator = {
 		Animator.resetLastValues();
 
 		// Effects
-		Animator.resetParticles(true);
-		animations.forEach(animation => {
-			if (animation.animators.effects) {
-				animation.animators.effects.displayFrame(in_loop);
-			}
-		})
+		if (options.effects != false) {
+			Animator.resetParticles(true);
+			animations.forEach(animation => {
+				if (animation.animators.effects) {
+					animation.animators.effects.displayFrame(in_loop);
+				}
+			})
+		}
 	},
 	preview(in_loop) {
 		// Reset
@@ -368,9 +375,13 @@ export const Animator = {
 		if (!Project) return;
 
 		// Controller
-		if (AnimationController.selected?.selected_state) {
-			let controller_blend_values, animations_to_play;
-			let controller = AnimationController.selected;
+		let animations_to_play = Animation.all.filter(a => a.playing);
+		let controller_blend_values = {};
+		animations_to_play.forEach(anim => controller_blend_values[anim.uuid] = 1);
+
+		for (let controller of AnimationController.all) {
+			if (!controller.playing || !controller.selected_state) continue;
+
 			let {selected_state, last_state} = controller;
 			let state_time = selected_state.getStateTime();
 			let blend_progress = (last_state && last_state.blend_transition) ? Math.clamp(state_time / last_state.blend_transition, 0, 1) : 1;
@@ -378,37 +389,31 @@ export const Animator = {
 
 			// Active State
 			Timeline.time = state_time;
-			controller_blend_values = {};
-			animations_to_play = [];
 
 			selected_state.animations.forEach(a => {
 				let animation = Animation.all.find(anim => a.animation == anim.uuid);
 				if (!animation) return;
-				let user_blend_value = a.blend_value.trim() ? Animator.MolangParser.parse(a.blend_value) : 1;
-				controller_blend_values[animation.uuid] = user_blend_value * blend_value;
-				animations_to_play.push(animation);
+				controller_blend_values[animation.uuid] ??= 0;
+				controller_blend_values[animation.uuid] += blend_value;
+				animations_to_play.safePush(animation);
 			})
-			Animator.stackAnimations(animations_to_play, in_loop, controller_blend_values);
 
 			// Last State
 			if (blend_value < 1 && last_state) {
 				Timeline.time = last_state.getStateTime();
-				controller_blend_values = {};
-				animations_to_play = [];
 
 				last_state.animations.forEach(a => {
 					let animation = Animation.all.find(anim => a.animation == anim.uuid);
 					if (!animation) return;
-					let user_blend_value = a.blend_value.trim() ? Animator.MolangParser.parse(a.blend_value) : 1;
-					if (!controller_blend_values[animation.uuid]) controller_blend_values[animation.uuid] = 0;
-					controller_blend_values[animation.uuid] += user_blend_value * (1-blend_value);
-					animations_to_play.push(animation);
+					controller_blend_values[animation.uuid] ??= 0;
+					controller_blend_values[animation.uuid] += (1-blend_value);
+					animations_to_play.safePush(animation);
 				})
 				Animator.stackAnimations(animations_to_play, in_loop, controller_blend_values);
 			}
-		} else {
-			Animator.stackAnimations(Animation.all.filter(a => a.playing), in_loop);
 		}
+
+		Animator.stackAnimations(animations_to_play, in_loop, controller_blend_values);
 
 
 		// Shift ground
@@ -493,9 +498,10 @@ export const Animator = {
 						if (timeout) clearTimeout(timeout)
 						timeout = setTimeout(() => {
 							Blockbench.read(path, {errorbox: false}, (files) => {
+								if (!files[0].content) return;
 								Animator.loadParticleEmitter(path, files[0].content);
 							})
-						}, 60)
+						}, 150)
 					}
 				})
 			}
@@ -533,6 +539,7 @@ export const Animator = {
 		return AnimationCodec.codecs.bedrock_animation_controller.exportFile(path, save_as);
 	}
 }
+setupMolangParser(Animator.MolangParser);
 Canvas.gizmos.push(Animator.motion_trail, Animator.onion_skin_object);
 
 export const WinterskyScene = new Wintersky.Scene({
@@ -1106,7 +1113,7 @@ BARS.defineActions(function() {
 })
 
 
-Interface.definePanels(function() {
+definePanels(function() {
 
 	new Panel('variable_placeholders', {
 		icon: 'fas.fa-stream',

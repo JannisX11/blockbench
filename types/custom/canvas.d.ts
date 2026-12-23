@@ -100,6 +100,7 @@ declare namespace Canvas {
 	const uvHelperMaterial: THREE.ShaderMaterial
 	const meshVertexMaterial: THREE.PointsMaterial
 	const transparentMaterial: THREE.MeshBasicMaterial
+	const groundPlaneMaterial: THREE.MeshBasicMaterial
 	/**
 	 * The material used for the grids
 	 */
@@ -109,6 +110,8 @@ declare namespace Canvas {
 
 	const ground_plane: THREE.Mesh
 	const brush_outline: THREE.Mesh
+
+	let layered_material: THREE.ShaderMaterial | undefined
 
 	let show_gizmos: boolean
 	let show_element_markers: boolean
@@ -167,7 +170,7 @@ declare namespace Canvas {
 	/**
 	 * Returns the three.js render sides based on the current settings and state
 	 */
-	function getRenderSide(): number
+	function getRenderSide(texture?: Texture): THREE.Side
 	/**
 	 * Update render sides of all materials
 	 */
@@ -220,6 +223,10 @@ declare namespace Canvas {
 	 */
 	function updateLayeredTextures(): void
 	/**
+	 * Update the pixel / painting grid on all elements
+	 */
+	function updatePixelGrid(): void
+	/**
 	 * Update the UV map of the specified cube
 	 * @param cube Cube to update
 	 * @param animation Whether to display the current animated texture frame
@@ -229,6 +236,7 @@ declare namespace Canvas {
 	 * Update the materials of marker colors if new colors were added
 	 */
 	function updateMarkerColorMaterials(): void
+	function updateCubeHighlights(element?: OutlinerNode, force_off?: boolean)
 	/**
 	 * Create an additional outline around the specified cubes
 	 * @param arr List of cubes to outline
@@ -255,6 +263,7 @@ declare namespace TickUpdates {
 	let keyframes: undefined | true
 	let keyframe_selection: undefined | true
 	let keybind_conflicts: undefined | true
+	let UVEditor: undefined | true
 }
 
 interface NodePreviewControllerOptions {
@@ -324,4 +333,5 @@ declare class NodePreviewController {
 	updatePaintingGrid(instance: OutlinerNode): void
 	updateHighlight(instance: OutlinerNode, ...args: any[]): void
 	viewportRectangleOverlap(element: OutlinerNode, context: ViewportRectangleOverlapContext)
+	updateWindowSize?(instance: OutlinerNode): void
 }

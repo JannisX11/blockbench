@@ -12,6 +12,7 @@ import { Panels } from "./interface/panels";
 import VersionUtil from './util/version_util'
 import { ModelLoader } from "./io/model_loader";
 import { markerColors } from "./marker_colors";
+import { InputFormConfig } from "./interface/form";
 
 
 export const Plugins = {
@@ -1185,6 +1186,55 @@ $.getJSON('https://blckbn.ch/api/stats/plugins?weeks=2', data => {
 	}
 })
 
+Blockbench.on('handle_url_parameters', async ({parameters}) => {
+	if (typeof parameters['show-plugin'] == 'string') {
+		if (Plugins.loading_promise) {
+			await Plugins.loading_promise;
+		}
+		(BarItems.plugins_window as Action).click();
+		let plugin = Plugins.all.find(p => p.id == parameters['show-plugin']);
+		Plugins.dialog.content_vue.selectPlugin(plugin);
+	}
+
+	if (parameters.plugins && typeof parameters.plugins == 'string') {
+		if (Plugins.loading_promise) {
+			await Plugins.loading_promise;
+		}
+		let plugin_ids = parameters.plugins.split(/,/);
+		let plugins = plugin_ids.map(id => Plugins.all.find(plugin => plugin.id == id))
+								.filter(p => p instanceof Plugin && p.installed == false && p.isInstallable() == true);
+		if (plugins.length) {
+			await new Promise<void>(resolve => {
+				let form: InputFormConfig = {
+					info: {type: 'info', text: 'dialog.load_plugins_from_query.text'}
+				}
+				plugins.forEach(plugin => {
+					form[plugin.id.replace(/\./g, '_')] = {type: 'checkbox', label: plugin.name, description: plugin.description, value: true}
+				})
+				new Dialog({
+					id: 'load_plugins_from_query',
+					title: 'dialog.load_plugins_from_query.title',
+					form,
+					buttons: ['dialog.plugins.install', 'dialog.cancel'],
+					onConfirm: async function(result) {
+						let promises = [];
+						plugins.forEach(plugin => {
+							if (result[plugin.id.replace(/\./g, '_')]) {
+								promises.push(plugin.download());
+							}
+						})
+						await Promise.all(promises);
+						resolve();
+					} as any,
+					onCancel() {
+						resolve();
+					}
+				}).show();
+			})
+		}
+	}
+})
+
 export async function loadInstalledPlugins() {
 	if (Plugins.loading_promise) {
 		await Plugins.loading_promise;
@@ -1716,7 +1766,7 @@ BARS.defineActions(function() {
 								return {
 									id: action.id,
 									name: action.name,
-									icon: action.icon,
+									icon: 'icon' in action ? action.icon : 'trackpad_input',
 									description: action.description,
 									extra_info: action.keybind.label,
 									click: Condition(action.condition) && (() => {
@@ -1827,8 +1877,8 @@ BARS.defineActions(function() {
 									<li v-if="plugin.update_available" class="plugin_tag_update" :key="'update_available'" @click="search_term = 'update_available';">${tl('dialog.plugins.update_available')}</li>
 								</ul>
 							</li>
-							<div class="no_plugin_message tl" v-if="plugin_search.length < 1 && tab === 'installed'">${tl('dialog.plugins.none_installed')}</div>
-							<div class="no_plugin_message tl" v-if="plugin_search.length < 1 && tab === 'available'">
+							<div class="no_plugin_message tl" v-if="plugin_search.length < 1 && tab === 'installed' && !search_term">${tl('dialog.plugins.none_installed')}</div>
+							<div class="no_plugin_message tl" v-else-if="plugin_search.length < 1">
 								{{ tl(online ? 'dialog.plugins.none_available' : 'dialog.plugins.offline') }}
 								<p v-if="online && network_error">Error {{ network_error }}</p>
 								<p v-if="online && network_error">This is not an issue with Blockbench itself, it is most likely caused by network issues or internet restrictions.</p>

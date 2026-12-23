@@ -85,7 +85,7 @@ window.BedrockEntityManager = class BedrockEntityManager {
 	}
 	initEntity(args) {
 		this.client_entity = this.getEntityFile(args?.externalDataLoader);
-		if (this.client_entity && this.client_entity.description) {
+		if (this.client_entity && this.client_entity.description && settings.auto_load_mc_textures.value) {
 
 			let render_mode;
 			let {materials} = this.client_entity.description;
@@ -137,7 +137,7 @@ window.BedrockEntityManager = class BedrockEntityManager {
 				}
 				if (valid_textures_list.length == 1) {
 					let texture = new Texture({keep_size: true, render_mode}).fromPath(valid_textures_list[0], args?.externalDataLoader).add()
-					if (isApp) loadAdjacentTextureSet(texture);
+					if (isApp && settings.auto_load_mc_materials.value) loadAdjacentTextureSet(texture);
 					if (render_mode == 'layered') {
 						updateLayeredTextures();
 					}
@@ -269,7 +269,7 @@ window.BedrockEntityManager = class BedrockEntityManager {
 								}
 								for (let path of textures_to_import) {
 									let texture = new Texture({keep_size: true, render_mode}).fromPath(path, args?.externalDataLoader).add();
-									if (isApp) loadAdjacentTextureSet(texture);
+									if (isApp && settings.auto_load_mc_materials.value) loadAdjacentTextureSet(texture);
 								}
 								if (render_mode == 'layered') {
 									updateLayeredTextures();
@@ -281,7 +281,7 @@ window.BedrockEntityManager = class BedrockEntityManager {
 				}
 			}
 
-		} else {
+		} else if (settings.auto_load_mc_textures.value) {
 			this.findEntityTexture(this.project.geometry_name, null, args?.externalDataLoader);
 		}
 		if (this.client_entity && this.client_entity.type == 'attachable' && Format.id == 'bedrock' && !args.import_to_current_project) {
@@ -291,6 +291,7 @@ window.BedrockEntityManager = class BedrockEntityManager {
 	}
 	initAnimations() {
 		this.initialized_animations = true;
+		if (settings.auto_load_mc_animations.value == false) return;
 		let anim_list = this.client_entity && this.client_entity.description && this.client_entity.description.animations;
 		if (anim_list instanceof Object) {
 			let animation_names = [];
@@ -459,7 +460,7 @@ window.BedrockEntityManager = class BedrockEntityManager {
 						texture = new Texture({keep_size: true}).fromPath(texture_path+'.'+extension).add();
 					}
 					if (texture) {
-						loadAdjacentTextureSet(texture);
+						if (settings.auto_load_mc_materials.value) loadAdjacentTextureSet(texture);
 						return true;
 					}
 				}
@@ -564,13 +565,15 @@ window.BedrockBlockManager = class BedrockBlockManager {
 		}
 	}
 	initBlock() {
+		if (!settings.auto_load_mc_bounding_boxes.value && !settings.auto_load_mc_textures.value) return;
+
 		this.rp_root_path = this.project.export_path.replace(/[\\/]models[\\/]blocks[\\/].+/, '');
 		try {
 			this.client_block = this.getBlockFile();
 		} catch (err) {
 			console.error(err);
 		}
-		if (this.client_block && this.client_block.components && this.client_block.components['minecraft:material_instances']) {
+		if (settings.auto_load_mc_textures.value && this.client_block?.components?.['minecraft:material_instances']) {
 
 			let terrain_texture;
 			try {
@@ -598,7 +601,7 @@ window.BedrockBlockManager = class BedrockBlockManager {
 				])
 				if (full_texture_path) {
 					let texture = new Texture({keep_size: true}).fromPath(full_texture_path).add();
-					if (isApp) loadAdjacentTextureSet(texture);
+					if (isApp && settings.auto_load_mc_materials.value) loadAdjacentTextureSet(texture);
 					if (target == '*') {
 						texture.use_as_default = true;
 
@@ -620,7 +623,7 @@ window.BedrockBlockManager = class BedrockBlockManager {
 			Canvas.updateView({elements: Cube.all, element_aspects: {faces: true}})
 			UVEditor.loadData()
 		}
-		if (this.client_block?.components) {
+		if (this.client_block?.components && settings.auto_load_mc_bounding_boxes.value) {
 			let boxes = {
 				collision: this.client_block?.components["minecraft:collision_box"],
 				selection: this.client_block?.components["minecraft:selection_box"],

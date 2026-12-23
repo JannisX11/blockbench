@@ -1,77 +1,7 @@
+import { definePanels } from "../interface/panels";
 import { markerColors } from "../marker_colors";
 import { dragHelper } from "../util/drag_helper";
-
-export class TimelineMarker {
-	constructor(data) {
-		this.uuid = guid();
-		this.time = 0;
-		this.color = 0;
-		this.name = 0;
-		if (data) {
-			this.extend(data);
-		}
-	}
-	extend(data) {
-		Merge.number(this, data, 'color');
-		Merge.number(this, data, 'time');
-		Merge.string(this, data, 'name');
-	}
-	getUndoCopy() {
-		return {
-			color: this.color,
-			time: this.time,
-			name: this.name,
-		}
-	}
-	callPlayhead() {
-		Timeline.setTime(this.time)
-		Animator.preview()
-		return this;
-	}
-	showContextMenu(event) {
-		this.menu.open(event, this);
-		return this;
-	}
-	propertiesDialog() {
-		new Dialog({
-			id: 'timeline_marker_properties',
-			title: 'menu.animation.properties',
-			form: {
-				time: {label: 'action.slider_keyframe_time', value: Math.roundTo(this.time, 4), type: 'number', min: 0},
-				name: {label: 'generic.name', value: this.name, type: 'text'}
-			},
-			onConfirm: (form) => {
-				this.time = form.time;
-				this.name = form.name;
-			}
-		}).show();
-	}
-}
-TimelineMarker.prototype.menu = new Menu([
-	new MenuSeparator('settings'),
-	{name: 'menu.cube.color', icon: 'color_lens', children() {
-		return [
-			...markerColors.map((color, i) => {return {
-				icon: 'flag',
-				color: color.standard,
-				name: color.name || 'cube.color.'+color.id,
-				click(marker) {marker.color = i;}
-			}})
-		];
-	}},
-	new MenuSeparator('manage'),
-	{icon: 'delete', name: 'generic.delete', click: function(marker) {
-		if (Animation.selected) Animation.selected.markers.remove(marker);
-	}},
-	new MenuSeparator('properties'),
-	{
-		name: 'menu.animation.properties',
-		icon: 'list',
-		click(marker) {
-			marker.propertiesDialog();
-		}
-	},
-])
+import { TimelineMarker } from "./timeline_marker";
 
 export const Timeline = {
 	animators: [],
@@ -479,9 +409,9 @@ export const Timeline = {
 		//Enter Time
 		let timestamp = Panels.timeline.node.querySelector('#timeline_timestamp');
 		addEventListeners(timestamp, 'click', e => {
-			if ($('#timeline_timestamp').attr('contenteditable') == 'true') return;
+			if ($('#timeline_timestamp').attr('contenteditable') == 'plaintext-only') return;
 
-			$('#timeline_timestamp').attr('contenteditable', true).focus().select()
+			$('#timeline_timestamp').attr('contenteditable', 'plaintext-only').focus().select()
 			var times = $('#timeline_timestamp').text().split(':')
 			while (times.length < 3) {
 				times.push('00')
@@ -535,9 +465,9 @@ export const Timeline = {
 		//Enter Frame
 		let framenumber = Panels.timeline.node.querySelector('#timeline_framenumber');
 		framenumber.addEventListener('click', e => {
-			if ($('#timeline_framenumber').attr('contenteditable') == 'true') return;
+			if ($('#timeline_framenumber').attr('contenteditable') == 'plaintext-only') return;
 
-			$('#timeline_framenumber').attr('contenteditable', true).trigger('focus');
+			$('#timeline_framenumber').attr('contenteditable', 'plaintext-only').trigger('focus');
 			document.execCommand('selectAll');
 		})
 		addEventListeners(framenumber, 'focusout keydown', e => {
@@ -650,17 +580,18 @@ export const Timeline = {
 	loop() {
 		if (!Animation.selected) return;
 
-		let max_length = Animation.selected.length || 1e3;
+		const animation = Animation.selected;
+		let max_length = animation.length || 1e3;
 		let max_time = Timeline.custom_range[1] || max_length;
 		let new_time;
-		if (Animation.selected && Animation.selected.anim_time_update) {
-			new_time = Animator.MolangParser.parse(Animation.selected.anim_time_update);
+		if (animation && animation.anim_time_update && settings.preview_anim_time_update.value) {
+			new_time = Animator.MolangParser.parse(animation.anim_time_update);
 		}
 		if (new_time == undefined || new_time <= Timeline.time) {
 			new_time = Animator.MolangParser.parse('query.anim_time + query.delta_time')
 		}
 		let time = Timeline.time + (new_time - Timeline.time) * (Timeline.playback_speed/100)
-		if (Animation.selected.loop == 'hold') {
+		if (animation.loop == 'hold') {
 			time = Math.clamp(time, Timeline.custom_range[0], max_time);
 		}
 		Timeline.last_frame_timecode = performance.now();
@@ -669,14 +600,14 @@ export const Timeline = {
 			Timeline.setTime(time);
 			Animator.preview(true);
 		} else {
-			if (Animation.selected.loop == 'loop' || BarItems.looped_animation_playback.value) {
+			if (animation.loop == 'loop' || BarItems.looped_animation_playback.value) {
 				Timeline.setTime(Timeline.custom_range[0]);
 				Animator.preview(true);
-			} else if (Animation.selected.loop == 'once') {
+			} else if (animation.loop == 'once') {
 				Timeline.setTime(Timeline.custom_range[0]);
 				Animator.preview(false);
 				Timeline.pause();
-			} else if (Animation.selected.loop == 'hold') {
+			} else if (animation.loop == 'hold') {
 				Timeline.setTime(max_time);
 				Animator.preview(false);
 				Timeline.pause();
@@ -788,7 +719,7 @@ StateMemory.init("timeline_channels", "object", {
 	hide_empty: false,
 });
 
-Interface.definePanels(() => {
+definePanels(() => {
 	function eventTargetToAnimator(target) {
 		let target_node = target;
 		let i = 0;
@@ -2228,33 +2159,6 @@ BARS.defineActions(function() {
 			]
 		}
 	})
-	new Action('add_marker', {
-		icon: 'flag',
-		category: 'animation',
-		condition: {modes: ['animate']},
-		keybind: new Keybind({ctrl: true, key: 'm'}),
-		click: function (event) {
-			if (!Animation.selected) {
-				Blockbench.showQuickMessage('message.no_animation_selected')
-				return;
-			}
-			var time = Timeline.snapTime();
-			var original_marker;
-			for (var m of Animation.selected.markers) {
-				if (Math.abs(m.time - time) < 0.01) {
-					original_marker = m;
-					break;
-				}
-			}
-			if (original_marker) {
-				Animation.selected.markers.remove(original_marker);
-			} else {
-				let marker = new TimelineMarker({time});
-				Animation.selected.markers.push(marker);
-			}
-		}
-	})
-
 	
 
 	new Action('timeline_setups', {

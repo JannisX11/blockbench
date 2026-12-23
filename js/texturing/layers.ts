@@ -1,9 +1,11 @@
 import { Filesystem } from "../file_system";
 import { getFocusedTextInput } from "../interface/keyboard"
+import { definePanels } from "../interface/panels";
 import { Property } from "../util/property"
 
 export interface TextureLayerData {
 	name?: string
+	parent_uuid?: string
 	in_limbo?: boolean
 	offset?: ArrayVector2
 	scale?: ArrayVector2
@@ -14,6 +16,9 @@ export interface TextureLayerData {
 	blend_mode?: LayerBlendMode
 	image_data?: ImageData
 	data_url?: string
+
+	uuid?: string
+	type?: string
 }
 export type LayerBlendMode = 'default' | 'set_opacity' | 'color' | 'multiply' | 'add' | 'darken' | 'lighten' | 'screen' | 'overlay' | 'difference' | 'alpha_mask'
 
@@ -58,8 +63,8 @@ export abstract class TextureLayerItem {
 		return it(this);
 	}
 	extend(data: any) {}
-	getSaveCopy(arg: any): any {}
-	getUndoCopy(arg: any): any {}
+	getSaveCopy(arg?: any): any {}
+	getUndoCopy(arg?: any): any {}
 	/**
 	 * Selects the layer
 	 */
@@ -293,7 +298,7 @@ export class TextureLayer extends TextureLayerItem {
 			BarItems.selection_tool.select();
 		}
 	}
-	getUndoCopy(image_data: boolean): any {
+	getUndoCopy(image_data: boolean): TextureLayerData {
 		let copy: any = {};
 		copy.texture = this.texture.uuid;
 		copy.uuid = this.uuid;
@@ -308,7 +313,7 @@ export class TextureLayer extends TextureLayerItem {
 		}
 		return copy;
 	}
-	getSaveCopy(): any {
+	getSaveCopy(): TextureLayerData {
 		let copy: any = {};
 		copy.type = this.type;
 		for (let key in TextureLayer.properties) {
@@ -451,7 +456,7 @@ export class TextureLayer extends TextureLayerItem {
 	 * Expand the layer to include the listed pixels
 	 * @param points
 	 */
-	expandTo(...points: ArrayVector2[]): void {
+	expandTo(...points: ArrayVector2[]): boolean {
 		let min = this.offset.slice();
 		let max = this.offset.slice().V2_add(this.width, this.height);
 		points.forEach(point => {
@@ -469,8 +474,14 @@ export class TextureLayer extends TextureLayerItem {
 			this.canvas.width = max[0] - min[0];
 			this.canvas.height = max[1] - min[1];
 			this.ctx.drawImage(copy_canvas, this.offset[0] - min[0], this.offset[1] - min[1]);
+			if (this.selected && Painter.current.clear_offset) {
+				Painter.current.clear_offset[0] += this.offset[0] - min[0];
+				Painter.current.clear_offset[1] += this.offset[1] - min[1];
+			}
 			this.offset.replace(min);
+			return true;
 		}
+		return false;
 	}
 	/**
 	 * Flip the texture along an axis
@@ -571,7 +582,7 @@ export class TextureLayer extends TextureLayerItem {
 					this.texture.updateChangesAfterEdit();
 					Blockbench.dispatchEvent('edit_layer_properties', {layer: this});
 					Undo.finishEdit('Edit layer properties');
-					(BarItems.layer_opacity as NumSlider).update();
+					BarItems.layer_opacity.update();
 				}
 			},
 			onCancel() {
@@ -607,6 +618,7 @@ TextureLayer.prototype.menu = new Menu([
 	new MenuSeparator('copypaste'),
 	'copy',
 	'duplicate',
+	'rename',
 	'delete',
 	new MenuSeparator('properties'),
 	{
@@ -777,6 +789,7 @@ TextureLayerGroup.prototype.menu = new Menu([
 	new MenuSeparator('copypaste'),
 	'copy',
 	'duplicate',
+	'rename',
 	'resolve_layer_group',
 	'delete',
 	new MenuSeparator('properties'),
@@ -788,13 +801,33 @@ TextureLayerGroup.prototype.menu = new Menu([
 ])
 
 
+SharedActions.add('rename', {
+	subject: 'layer',
+	condition: () => Prop.active_panel == 'layers' && !!Texture.selected?.selected_layer,
+	run() {
+		Blockbench.textPrompt('generic.rename', Texture.selected?.selected_layer?.name ?? '', (name) => {
+			if (!name) return;
+			let selected = Texture.selected?.layers.filter(l => (l.selected || l.multi_selected));
+			Undo.initEdit({layers: selected});
+			for (let layer of selected) {
+				layer.name = name;
+			}
+			Undo.finishEdit('Rename layer');
+		})
+	}
+})
 SharedActions.add('delete', {
 	subject: 'layer',
 	condition: () => Prop.active_panel == 'layers' && !!Texture.selected?.selected_layer,
 	run() {
-		if (Texture.selected.layers.length >= 2) {
-			Texture.selected?.selected_layer.remove(true);
+		let texture = Texture.selected;
+		let selected = Texture.selected?.layers.filter(l => (l.selected || l.multi_selected));
+		Undo.initEdit({textures: [texture], bitmap: true});
+		for (let layer of selected) {
+			layer.remove();
 		}
+		texture.updateChangesAfterEdit();
+		Undo.finishEdit('Remove layer');
 	}
 })
 SharedActions.add('delete', {
@@ -927,7 +960,7 @@ BARS.defineActions(() => {
 				Undo.finishEdit('Add image as layer');
 				updateInterfacePanels();
 				BARS.updateConditions();
-				(BarItems.move_layer_tool as Tool).select();
+				BarItems.move_layer_tool.select();
 			})
 		}
 	})
@@ -1115,7 +1148,7 @@ BARS.defineActions(() => {
 	})
 })
 
-Interface.definePanels(function() {
+definePanels(function() {
 	Vue.component('texture-layer-icon', {
 		props: {
 			layer: TextureLayer

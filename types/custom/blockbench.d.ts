@@ -5,7 +5,6 @@
 /// <reference types="wintersky" />
 
 /// <reference types="./texture_group" />
-/// <reference types="./keybind" />
 /// <reference types="./animation" />
 /// <reference types="./animation_controller" />
 /// <reference types="./canvas_frame" />
@@ -16,7 +15,6 @@
 /// <reference types="./display_mode" />
 /// <reference types="./global" />
 /// <reference types="./group" />
-/// <reference types="./interface" />
 /// <reference types="./keyframe" />
 /// <reference types="./mesh" />
 /// <reference types="./spline_mesh" />
@@ -41,6 +39,7 @@
 /// <reference types="./io" />
 /// <reference types="./native_apis" />
 /// <reference types="./util/VersionUtil" />
+/// <reference types="./three" />
 
 /**
  * Provides access to global Javascript/DOM variables that are overwritten by Blockbench's own variables
@@ -63,6 +62,10 @@ declare module "*.glsl" {
 	export default value;
 }
 declare module "*.bbtheme" {
+	const value: string | any;
+	export default value;
+}
+declare module "*.bbkeymap" {
 	const value: string | any;
 	export default value;
 }

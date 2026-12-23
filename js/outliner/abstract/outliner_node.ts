@@ -211,6 +211,9 @@ export abstract class OutlinerNode {
 	get temp_data(): Record<string, any> {
 		return this._static.temp_data;
 	}
+	get animator_class(): (typeof BoneAnimator) | undefined {
+		return (this.constructor as any).animator;
+	}
 	getDepth() {
 		var d = 0;
 		function it(p) {

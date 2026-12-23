@@ -32,7 +32,7 @@ declare namespace Timeline {
 	 * @param time Input time in seconds
 	 * @param animation Animation to use the snapping setting from. If unspecified, uses the selected animation
 	 */
-	function snapTime(time: number, animation?: BBAnimation): number
+	function snapTime(time?: number, animation?: BBAnimation): number
 	/**
 	 * Returns the time between two snapping points
 	 */
@@ -58,6 +58,10 @@ declare namespace Timeline {
 	 * Pause playing the animation
 	 */
 	function pause(): void
+	/**
+	 * Clears all animators from the timeline
+	 */
+	function clear(): void
 
 	let keyframes: BBKeyframe[]
 	let menu: Menu

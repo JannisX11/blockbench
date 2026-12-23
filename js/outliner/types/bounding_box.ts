@@ -385,7 +385,7 @@ new NodePreviewController(BoundingBox, {
 		)
 		Project.nodes_3d[element.uuid] = mesh;
 		mesh.name = element.uuid;
-		mesh.type = 'bounding_box';
+		mesh.userData.type = 'bounding_box';
 		mesh.isElement = true;
 		mesh.no_export = true;
 		mesh.visible = element.visibility;

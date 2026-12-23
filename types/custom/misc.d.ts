@@ -11,6 +11,7 @@ type UUID = string
 
 declare global {
 	const settings: typeof settings
+	const mouse_pos: {x: number, y: number}
 }
 
 /**
@@ -26,6 +27,7 @@ interface BlockbenchEventMap {
 	interpolate_keyframes: {animator: BoneAnimator, t: number, time: number, use_quaternions: boolean, keyframe_before: BBKeyframe, keyframe_after: BBKeyframe}
 	pre_stack_node_animations: {node: OutlinerNode, animations: BBAnimation[], in_loop: boolean, controller_blend_values?: number}
 	before_closing: {}
+	handle_url_parameters: {parameters: Record<string, string | boolean>, type: 'url_queries' | 'protocol'}
 	create_session: {peer: Peer, token: string}
 	join_session: {conn: DataConnection}
 	quit_session: {}
@@ -147,6 +149,7 @@ interface BlockbenchEventMap {
 	compile_texture_mcmeta: {mcmeta: any}
 	register_element_type: {id: string, constructor: any}
 	edit_collection_properties: {collection: Collection}
+	change_experimental_settings: {values: Record<string, any>}
 }
 
 type BlockbenchEventName = keyof BlockbenchEventMap
@@ -182,10 +185,14 @@ declare const Pressing: {
 
 declare const Prop = {
 	active_panel: string,
+	file_name: string,
+	file_name_alt: string,
+	progress: number,
 	fps: number,
 	show_left_bar: boolean,
 	show_right_bar: boolean,
 }
+declare const mouse_pos: {x: number, y: number};
 declare const Project: ModelProject
 declare const ColorPanel: any
 
@@ -196,3 +203,6 @@ declare function pureMarked(text: string): string
 
 declare type SplineMesh = typeof OutlinerElement & Record<string, any>
 declare const SplineMesh: typeof OutlinerElement
+
+declare const KnifeToolContext: any
+declare const KnifeToolCubeContext: any
