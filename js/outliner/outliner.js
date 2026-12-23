@@ -861,8 +861,11 @@ SharedActions.add('duplicate', {
 					let weight = orig.vertex_weights[key];
 					let mesh = orig_meshes.find(m => m.uuid.startsWith(mesh_id));
 					if (!mesh) continue;
-					copy.setVertexWeight(map.get(mesh), vkey, weight);
-					copy.vertex_weights[key];
+					// If only the bone was duplicated, the mesh was not copied, and the weights the copy inherited already reference it
+					let mesh_copy = map.get(mesh);
+					if (!mesh_copy) continue;
+					copy.setVertexWeight(mesh_copy, vkey, weight);
+					delete copy.vertex_weights[key];
 				}
 			}
 		});
@@ -942,8 +945,12 @@ BARS.defineActions(function() {
 			'add_texture_mesh',
 		]),
 		click(event) {
-			let fallback = this.side_menu.structure.map(id => BarItems[id]).find(x => Condition(x.condition));
-			if (fallback) fallback.click();
+			// Use first valid option in list
+			for (let action of this.side_menu.structure) {
+				if (typeof action == 'string') action = BarItems[action];
+				if (action instanceof Action == false || !Condition(action.condition)) continue;
+				return action.click();
+			}
 		}
 	});
 	new Toggle('outliner_toggle', {
@@ -1120,7 +1127,7 @@ BARS.defineActions(function() {
 			for (let type in OutlinerElement.types) {
 				type_options[type] = tl(`data.${type}`);
 				if (type_options[type].includes('.')) {
-					type_options[type] = OutlinerElement.types[type].display_name || OutlinerElement.types[type].name;
+					type_options[type] = OutlinerElement.types[type].display_name || OutlinerElement.types[type].prototype.title || OutlinerElement.types[type].name;
 				}
 			}
 			new Dialog({

@@ -439,7 +439,13 @@ export class ModelFormat implements FormatOptions {
 			}
 		})
 		if (Mode.selected && !Condition(Mode.selected.condition)) {
-			(this.pose_mode ? Modes.options.paint : Modes.options.edit).select();
+			for (let id in Modes.options) {
+				let mode = Modes.options[id];
+				if (Condition(mode.condition)) {
+					mode.select();
+					continue;
+				}
+			}
 		}
 		Interface.Panels.animations.inside_vue.$data.animation_files = this.animation_files;
 		Interface.Panels.animations.inside_vue.$data.group_animations_by_file = this.animation_grouping == 'by_file';

@@ -255,18 +255,18 @@ BARS.defineActions(function() {
 		name: tl('action.bedrock_animation_mode.attachable_first'),
 		id: 'attachable_first',
 		condition: () => Format.id == 'bedrock' && Project.bedrock_animation_mode == 'attachable_first',
-		position: [0, 19, -40],
 		projection: "perspective",
-		target: [0, 16, 0],
-		focal_length: 18,
+		position: [0, 27.41, 0],
+		target: [0, 27.41, 10],
+		fov: 70.25,
 		aspect_ratio: 16/9,
 	};
 	const camera_preset_1st_mf = {
 		name: tl('action.bedrock_animation_mode.attachable_first'),
 		id: 'attachable_first',
 		condition: () => Format.id == 'bedrock' && Project.bedrock_animation_mode == 'attachable_first',
-		position: [0, 27.41, 0],
 		projection: "perspective",
+		position: [0, 27.41, 0],
 		target: [0, 27.41, 10],
 		fov: 70.25,
 		aspect_ratio: 16/9,
@@ -293,16 +293,17 @@ BARS.defineActions(function() {
 		if (mode == 'attachable_first') {
 			if (!Project.multi_file_ruleset) {
 				if (root_has_binding) {
-					Project.model_3d.position.set(-20, 21, 0);
+					Project.model_3d.position.set(-20.47, 31.29, 33.13);
+					Project.model_3d.rotation.set(
+						Math.degToRad(-95),
+						Math.degToRad(45),
+						Math.degToRad(115),
+						'ZYX'
+					);
 				} else {
-					Project.model_3d.position.set(-8, 6, -18);
+					Project.model_3d.position.set(0, 0, 0);
+					Project.model_3d.rotation.set(0, 0, 0);
 				}
-				Project.model_3d.rotation.set(
-					Math.degToRad(-95),
-					Math.degToRad(45),
-					Math.degToRad(115),
-					'ZYX'
-				);
 			}
 			Interface.preview.append(center_first_person_button);
 			Preview.selected.node.append(crosshair);

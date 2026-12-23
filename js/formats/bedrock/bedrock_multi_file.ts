@@ -433,10 +433,10 @@ const DEFAULT_POSE_FIRST: DefaultPoseConfig = {
 		position: [-13.5, -10, 12]
 	},
 	rightitem: {
-		position: [0, -7, 0]
+		position: [0, "q.get_default_bone_pivot('rightarm',1) - q.get_default_bone_pivot('rightitem',1) - 7", "-q.get_default_bone_pivot('rightitem',2)"]
 	},
 	leftitem: {
-		position: [0, -7, 0]
+		position: [0, "q.get_default_bone_pivot('leftarm',1) - q.get_default_bone_pivot('leftitem',1) - 7", "-q.get_default_bone_pivot('leftitem',2)"]
 	},
 	body: {hide_cubes: true},
 	head: {hide_cubes: true},
@@ -451,7 +451,7 @@ const DEFAULT_POSE_THIRD: DefaultPoseConfig = {
 }
 type DefaultPoseConfig = Record<string, {
 	rotation?: ArrayVector3,
-	position?: ArrayVector3,
+	position?: [number|string, number|string, number|string],
 	scale?: ArrayVector3,
 	hide_cubes?: true
 }>
@@ -463,7 +463,8 @@ function applyDefaultPose(data: DefaultPoseConfig, node: OutlinerNode) {
 		Animator._last_values.rotation = bone_data.rotation.slice() as ArrayVector3;
 	}
 	if (bone_data.position) {
-		node.mesh.position.add(Reusable.vec1.fromArray(bone_data.position));
+		let resolved = bone_data.position.map(val => Animator.MolangParser.parse(val));
+		node.mesh.position.add(Reusable.vec1.fromArray(resolved));
 		Animator._last_values.position = bone_data.position.slice() as ArrayVector3;
 	}
 	if (bone_data.scale) {
