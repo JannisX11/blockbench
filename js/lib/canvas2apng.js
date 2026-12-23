@@ -118,12 +118,12 @@ export class APNGencoder {
 		if (this.frame == 0) {
 			// Add signature (first eight bytes of a PNG datastream)
 			var signature = [0x89,0x50,0x4E,0x47,0x0D,0x0A,0x1A,0x0A];
-			this.apngBytes.bin = this.apngBytes.bin.concat(signature);
+			this.apngBytes.append(signature);
 
 			// Copy Image Header Chunk (IHDR)
 			var chunk = this.frameBytes.findChunk("IHDR");
 			var chunkSlice = this.frameBytes.bin.slice(chunk.idx, chunk.idx + 12 + chunk.len);
-			this.apngBytes.bin = this.apngBytes.bin.concat(chunkSlice);
+			this.apngBytes.append(chunkSlice);
 
 			// acTL chunk   (animation control)
 			var acTL = new Array(0);
@@ -133,7 +133,7 @@ export class APNGencoder {
 			acTL = acTL.concat( int32ToBytes4(this.repeat) );      // push nr of times to loop
 			var crcVal = crc32b(acTL.slice(4, 4+4+8));
 			acTL = acTL.concat( int32ToBytes4(crcVal) );        // push CRC 4 bytes
-			this.apngBytes.bin = this.apngBytes.bin.concat(acTL);  // push to main stream
+			this.apngBytes.append(acTL);  // push to main stream
 
 			// Add (copy) Data Chunks (fcTL and IDAT)  (first frame)
 			var chunkArray = this.frameBytes.findChunkAll("IDAT");
@@ -156,12 +156,12 @@ export class APNGencoder {
 
 					var crcVal = crc32b(fcTL.slice(4, 4+4+26));
 					fcTL = fcTL.concat( int32ToBytes4(crcVal) );        // push CRC 4 bytes
-					this.apngBytes.bin = this.apngBytes.bin.concat(fcTL);  // push to main stream
+					this.apngBytes.append(fcTL);  // push to main stream
 				}
 
 				chunk = chunkArray[i];  // copy complete IDAT chunk
 				var chunkSlice = this.frameBytes.bin.slice(chunk.idx, chunk.idx + 12 + chunk.len);
-				this.apngBytes.bin = this.apngBytes.bin.concat(chunkSlice);  // push to main stream
+				this.apngBytes.append(chunkSlice);  // push to main stream
 			}  // for
 
 		}  // first frame
@@ -189,7 +189,7 @@ export class APNGencoder {
 
 					var crcVal = crc32b(fcTL.slice(4, 4+4+26));
 					fcTL = fcTL.concat( int32ToBytes4(crcVal) );  // push CRC 4 bytes
-					this.apngBytes.bin = this.apngBytes.bin.concat(fcTL);  // push to main stream
+					this.apngBytes.append(fcTL);  // push to main stream
 				}
 
 				// ============================================================================
@@ -207,7 +207,7 @@ export class APNGencoder {
 				var crcVal = crc32b(fdAT.slice(4, 4+4+len_fdAT));
 				fdAT = fdAT.concat( int32ToBytes4(crcVal) );    // push CRC 4 bytes
 
-				this.apngBytes.bin = this.apngBytes.bin.concat(fdAT);  // push to main stream
+				this.apngBytes.append(fdAT);  // push to main stream
 			}  // for
 
 		}  // not first frame
@@ -222,7 +222,7 @@ export class APNGencoder {
 
 		// Add Image End Chunk (IEND)
 		var chunkArray = [0x00,0x00,0x00,0x00, 0x49,0x45,0x4E,0x44, 0xAE,0x42,0x60,0x82];  // fixed
-		this.apngBytes.bin = this.apngBytes.bin.concat(chunkArray);
+		this.apngBytes.append(chunkArray);
 
 		// Update acTL chunk with number of frames
 		var chunk = this.apngBytes.findChunk("acTL");
@@ -269,8 +269,21 @@ class ByteArray {
 		// Object special designed to store a PNG image.
 		// Used to generate an animated PNG image and process chunks.
 
-		this.bin = new Array(len);  // To store the byte array
+		this.bin = new Uint8Array(len);  // To store the byte array
 	}
+
+	append(bytes) {
+		// Append in place, so that the existing stream is not copied again for every chunk
+		var length = this.bin.length;
+		var newLength = length + bytes.length;
+		var buffer = this.bin.buffer;
+		if (newLength > buffer.byteLength) {
+			buffer = new ArrayBuffer(newLength * 2);
+			new Uint8Array(buffer).set(this.bin);
+		}
+		this.bin = new Uint8Array(buffer, 0, newLength);
+		this.bin.set(bytes, length);
+	}  // append
 
 	// A chunk in a PNG file consists of four parts:
 	// - Length of data (4 bytes)
@@ -494,7 +507,7 @@ function crc32b(iVar) {
 		var arr = new Array(iVar.length);
 		for (var i=0; i < iVar.length; i++) { arr[i] = iVar.charCodeAt(i); }
 	} 
-	else if (Array.isArray(iVar)) {
+	else if (Array.isArray(iVar) || iVar instanceof Uint8Array) {
 		var arr = iVar;
 	}
 	else {
