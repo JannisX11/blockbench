@@ -104,6 +104,7 @@ export class ModelProject {
 	export_options: any
 	mirror_modeling_enabled: any
 	mirror_animating_enabled: any
+	snap_increment_enabled: any
 	reference_images: any
 	selected_groups: any
 	spline_selection: any
@@ -147,6 +148,7 @@ export class ModelProject {
 		this.exploded_view = false;
 		this.mirror_modeling_enabled = false;
 		this.mirror_animating_enabled = false;
+		this.snap_increment_enabled = true;
 		this.previews = {};
 		this.uv_viewport = {
 			zoom: 1,
@@ -374,6 +376,7 @@ export class ModelProject {
 
 		BarItems.mirror_modeling.set(!!Project.mirror_modeling_enabled);
 		BarItems.mirror_animating.set(!!Project.mirror_animating_enabled);
+		BarItems.snap_increment.set(!!Project.snap_increment_enabled);
 
 		Blockbench.dispatchEvent('load_editor_state', {project: this});
 		return this;

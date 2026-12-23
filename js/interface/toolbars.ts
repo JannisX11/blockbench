@@ -517,6 +517,7 @@ export const BARS = {
 				'_',
 				'mirror_modeling',
 				'mirror_animating',
+				'snap_increment',
 			]
 		})
 
