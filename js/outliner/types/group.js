@@ -208,12 +208,8 @@ export class Group extends OutlinerNode {
 					elements.push(element)
 				}
 			})
-			let animations = [];
-			Animator.animations.forEach(animation => {
-				if (animation.animators && animation.animators[this.uuid]) {
-					animations.push(animation);
-				}
-			})
+			let nodes = [...elements, ...groups];
+			let animations = Animator.animations.filter(animation => nodes.some(node => animation.animators[node.uuid]));
 			Undo.initEdit({elements, groups, outliner: true, selection: true, animations})
 		}
 		this.unselect()
@@ -253,7 +249,10 @@ export class Group extends OutlinerNode {
 			}
 		})
 
-		if (undo) Undo.initEdit({outliner: true, groups: all_groups, elements: all_elements})
+		if (undo) {
+			let animations = Animator.animations.filter(animation => animation.animators[this.uuid]);
+			Undo.initEdit({outliner: true, groups: all_groups, elements: all_elements, animations})
+		}
 
 		array.forEach((obj, i) => {
 			obj.addTo(this.parent, index)
@@ -941,7 +940,8 @@ BARS.defineActions(function() {
 					}
 				})
 			}
-			Undo.initEdit({outliner: true, elements: all_elements, groups: all_groups})
+			let animations = Animator.animations.filter(animation => Group.multi_selected.some(group => animation.animators[group.uuid]));
+			Undo.initEdit({outliner: true, elements: all_elements, groups: all_groups, animations})
 			for (let group of Group.multi_selected.slice()) {
 				group.resolve(false);
 				all_groups.remove(group);

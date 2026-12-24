@@ -735,11 +735,15 @@ SharedActions.add('delete', {
 		list.forEach(addChildren);
 		groups.forEach(addChildren);
 
+		let nodes = [...recursive_list, ...recursive_groups];
+		let animations = Animation.all.filter(animation => nodes.some(node => animation.animators[node.uuid]));
+
 		Undo.initEdit({
 			elements: recursive_list,
 			groups: recursive_groups,
 			selection: true,
 			outliner: true,
+			animations,
 		})
 		for (let element of list) {
 			element.remove(false);
