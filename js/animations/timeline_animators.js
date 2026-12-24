@@ -438,18 +438,7 @@ export class BoneAnimator extends GeneralAnimator {
 		if (this[channel] instanceof Array == false) return false;
 
 		function mapAxes(cb) {
-			if (!Animator._last_values[channel]) Animator._last_values[channel] = [0, 0, 0];
-			if (axis) {
-				let result = cb(axis);
-				Animator._last_values[channel][axis] = result;
-				return result;
-			} else {
-				return ['x', 'y', 'z'].map(axis => {
-					let result = cb(axis);
-					Animator._last_values[channel][axis] = result;
-					return result;
-				});
-			}
+			return axis ? cb(axis) : ['x', 'y', 'z'].map(cb);
 		}
 
 		for (let keyframe of this[channel]) {
@@ -524,16 +513,7 @@ export class BoneAnimator extends GeneralAnimator {
 				euler.y -= fix.y;
 				euler.z -= fix.z;
 				
-				if (!Animator._last_values[channel]) Animator._last_values[channel] = [0, 0, 0];
-				if (axis) {
-					let value = Math.radToDeg(euler[axis]);
-					Animator._last_values[channel][getAxisNumber(axis)] = value;
-					return value;
-				} else {
-					let array = euler.toArray().slice(0, 3).map(Math.radToDeg);
-					Animator._last_values[channel] = array;
-					return array;
-				}
+				return axis ? Math.radToDeg(euler[axis]) : euler.toArray().slice(0, 3).map(Math.radToDeg);
 
 			} else if (no_interpolations || (
 				before.interpolation === linear &&
@@ -575,30 +555,26 @@ export class BoneAnimator extends GeneralAnimator {
 				euler.y -= fix.y;
 				euler.z -= fix.z;
 				
-				if (!Animator._last_values[channel]) Animator._last_values[channel] = [0, 0, 0];
-				if (axis) {
-					let value = Math.radToDeg(euler[axis]);
-					Animator._last_values[channel][getAxisNumber(axis)] = value;
-					return value;
-				} else {
-					let array = euler.toArray().slice(0, 3).map(Math.radToDeg);
-					Animator._last_values[channel] = array;
-					return array;
-				}
+				return axis ? Math.radToDeg(euler[axis]) : euler.toArray().slice(0, 3).map(Math.radToDeg);
 			} else {
 				return mapAxes(axis => keyframe[method](axis, dp_index));
 			}
 		}
 		return false;
 	}
+	interpolateForDisplay(channel) {
+		let values = this.interpolate(channel);
+		if (values) Animator._last_values[channel] = values;
+		return values;
+	}
 	displayFrame(multiplier = 1) {
 		if (!this.doRender()) return;
 		this.getGroup()
 		Animator.MolangParser.context.animation = this.animation;
 
-		if (!this.muted.rotation) this.displayRotation(this.interpolate('rotation'), multiplier)
-		if (!this.muted.position) this.displayPosition(this.interpolate('position'), multiplier)
-		if (!this.muted.scale) this.displayScale(this.interpolate('scale'), multiplier)
+		if (!this.muted.rotation) this.displayRotation(this.interpolateForDisplay('rotation'), multiplier)
+		if (!this.muted.position) this.displayPosition(this.interpolateForDisplay('position'), multiplier)
+		if (!this.muted.scale) this.displayScale(this.interpolateForDisplay('scale'), multiplier)
 
 		for (let channel in this.channels) {
 			let channel_config = this.channels[channel];
@@ -775,13 +751,13 @@ class ArmatureBoneAnimator extends BoneAnimator {
 		this.getElement()
 
 		if (!this.muted.position) {
-			this.displayPosition(this.interpolate('position'), multiplier);
+			this.displayPosition(this.interpolateForDisplay('position'), multiplier);
 		}
 		if (!this.muted.rotation) {
-			this.displayRotation(this.interpolate('rotation'), multiplier);
+			this.displayRotation(this.interpolateForDisplay('rotation'), multiplier);
 		}
 		if (!this.muted.scale) {
-			this.displayScale(this.interpolate('scale'), multiplier);
+			this.displayScale(this.interpolateForDisplay('scale'), multiplier);
 		}
 		this.element.scene_object.matrixWorldNeedsUpdate = true;
 	}
@@ -1051,7 +1027,7 @@ export class NullObjectAnimator extends BoneAnimator {
 		this.getElement()
 
 		if (!this.muted.position) {
-			this.displayPosition(this.interpolate('position'), multiplier);
+			this.displayPosition(this.interpolateForDisplay('position'), multiplier);
 			// displayIK needs to be called separately.
 			// This is so null object positions get updated before IK so they can be used as pole
 		}
