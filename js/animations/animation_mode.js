@@ -176,6 +176,7 @@ export const Animator = {
 
 				if (mesh.fix_rotation) mesh.rotation.copy(mesh.fix_rotation)
 				if (mesh.fix_position) mesh.position.copy(mesh.fix_position)
+				Animator.resetLastValues();
 
 				if (node instanceof NullObject) {
 					if (!ba.muted.position) ba.displayPosition(ba.interpolate('position'), multiplier);

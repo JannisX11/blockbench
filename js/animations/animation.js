@@ -1130,6 +1130,7 @@ BARS.defineActions(function() {
 			[...Group.all, ...animatable_elements].forEach(node => {
 				let offset_rotation = [0, 0, 0];
 				let offset_position = [0, 0, 0];
+				Animator.resetLastValues();
 				Animator.animations.forEach(animation => {
 					if (!animation.playing) return;
 					let animator = animation.getBoneAnimator(node);
@@ -1137,11 +1138,11 @@ BARS.defineActions(function() {
 					let multiplier = animation.blend_weight ? Math.clamp(Animator.MolangParser.parse(animation.blend_weight), 0, Infinity) : 1;
 					
 					if (animator.channels.rotation) {
-						let rotation = animator.interpolate('rotation');
+						let rotation = animator.interpolateForDisplay('rotation');
 						if (rotation instanceof Array) offset_rotation.V3_add(rotation.map(v => v * multiplier));
 					}
 					if (animator.channels.position) {
-						let position = animator.interpolate('position');
+						let position = animator.interpolateForDisplay('position');
 						if (position instanceof Array) offset_position.V3_add(position.map(v => v * multiplier));
 					}
 				})
