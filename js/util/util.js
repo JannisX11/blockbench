@@ -198,6 +198,19 @@ export function patchedAtob(base64) {
 	}
 }
 
+/**
+ * Base64 of a byte array. Builds the binary string in chunks: spreading the whole
+ * array into String.fromCharCode throws "Maximum call stack size exceeded" once it
+ * is larger than about 120 KB.
+ */
+export function uint8ArrayToBase64(u8) {
+	let binary = '';
+	for (let i = 0; i < u8.length; i += 0x8000) {
+		binary += String.fromCharCode(...u8.subarray(i, i + 0x8000));
+	}
+	return btoa(binary);
+}
+
 export function highestInObject(obj, inverse) {
 	var n = inverse ? Infinity : -Infinity;
 	var result;
