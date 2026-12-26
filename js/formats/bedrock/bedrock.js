@@ -5,6 +5,7 @@ import VersionUtil from '../../util/version_util'
 import {animation_codec} from "./bedrock_animation"
 import "./animation_controller_codec"
 import { loadBedrockCollisionFromJSON } from "./bedrock_voxel_shape";
+import { uint8ArrayToBase64 } from "../../util/util";
 
 if (isApp) {
 window.BedrockEntityManager = class BedrockEntityManager {
@@ -178,7 +179,7 @@ window.BedrockEntityManager = class BedrockEntityManager {
 												if (typeof Buffer !== "undefined" && external instanceof Buffer) {
 													base64 = external.toString("base64")
 												} else {
-													base64 = btoa(String.fromCharCode(...u8))
+													base64 = uint8ArrayToBase64(u8)
 												}
 												if (pathToExtension(path) === 'tga') {
 													let frame = new CanvasFrame().loadFromTGA(u8).then(() => {

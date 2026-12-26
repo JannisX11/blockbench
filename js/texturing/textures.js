@@ -7,7 +7,7 @@ import { Filesystem } from '../file_system';
 import { isImageEditorValid } from '../desktop';
 import { editUVSizeDialog } from '../uv/uv_size';
 import { decodeTga, encodeTga } from '@lunapaint/tga-codec';
-import { pathToExtension } from '../util/util';
+import { pathToExtension, uint8ArrayToBase64 } from '../util/util';
 import { ScopeColors } from '../multi_file_editing';
 
 let tex_version = 1;
@@ -495,7 +495,7 @@ export class Texture {
 							if (typeof Buffer !== "undefined" && external instanceof Buffer) {
 								base64 = external.toString("base64")
 							} else {
-								base64 = btoa(String.fromCharCode(...u8))
+								base64 = uint8ArrayToBase64(u8)
 							}
 							this.source = `data:${mime};base64,${base64}`
 						}
