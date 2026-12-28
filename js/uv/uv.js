@@ -82,6 +82,14 @@ function rotateImageDataByDegrees(imageData, degrees) {
 	}
 }
 
+// Writes image data to a texture or layer. Coordinates are relative to the texture
+function putImageDataOnTexture(target, imageData, x, y) {
+	if (target instanceof TextureLayer) {
+		target.expandTo([x, y], [x + imageData.width, y + imageData.height]);
+	}
+	target.ctx.putImageData(imageData, x - target.offset[0], y - target.offset[1]);
+}
+
 
 export const UVEditor = {
 	face: 'north',
@@ -1436,7 +1444,8 @@ export const UVEditor = {
 
 					if (do_move_texture && face.texture !== null) {
 						let texture = face.getTexture();
-						if (texture && texture.ctx) {
+						let target = texture && texture.getActiveCanvas();
+						if (target && target.ctx) {
 							let factor_x = texture.width / UVEditor.getUVWidth();
 							let factor_y = texture.height / UVEditor.getUVHeight();
 							let uv = face.uv;
@@ -1445,9 +1454,9 @@ export const UVEditor = {
 							let w = Math.ceil(Math.abs(uv[2] - uv[0]) * factor_x) || 1;
 							let h = Math.ceil(Math.abs(uv[3] - uv[1]) * factor_y) || 1;
 
-							let pixels = texture.ctx.getImageData(x, y, w, h);
+							let pixels = target.ctx.getImageData(x - target.offset[0], y - target.offset[1], w, h);
 							let flipped = flipImageDataH(pixels);
-							texture.ctx.putImageData(flipped, x, y);
+							putImageDataOnTexture(target, flipped, x, y);
 							texturesModified.add(texture);
 						}
 					}
@@ -1496,7 +1505,8 @@ export const UVEditor = {
 
 					if (do_move_texture && face.texture !== null) {
 						let texture = face.getTexture();
-						if (texture && texture.ctx) {
+						let target = texture && texture.getActiveCanvas();
+						if (target && target.ctx) {
 							let factor_x = texture.width / UVEditor.getUVWidth();
 							let factor_y = texture.height / UVEditor.getUVHeight();
 							let uv = face.uv;
@@ -1505,9 +1515,9 @@ export const UVEditor = {
 							let w = Math.ceil(Math.abs(uv[2] - uv[0]) * factor_x) || 1;
 							let h = Math.ceil(Math.abs(uv[3] - uv[1]) * factor_y) || 1;
 
-							let pixels = texture.ctx.getImageData(x, y, w, h);
+							let pixels = target.ctx.getImageData(x - target.offset[0], y - target.offset[1], w, h);
 							let flipped = flipImageDataV(pixels);
-							texture.ctx.putImageData(flipped, x, y);
+							putImageDataOnTexture(target, flipped, x, y);
 							texturesModified.add(texture);
 						}
 					}
@@ -1633,14 +1643,14 @@ export const UVEditor = {
 					let rotated = rotateImageDataByDegrees(data.pixels, delta);
 
 					let clearSize = Math.max(data.w, data.h);
-					data.texture.ctx.clearRect(data.x, data.y, clearSize, clearSize);
-					data.texture.ctx.putImageData(rotated, data.x, data.y);
+					data.target.ctx.clearRect(data.x - data.target.offset[0], data.y - data.target.offset[1], clearSize, clearSize);
+					putImageDataOnTexture(data.target, rotated, data.x, data.y);
 					texturesModified.add(data.texture);
 				})
 			})
 			// Update texture display
 			for (let texture of texturesModified) {
-				texture.updateSource(texture.canvas.toDataURL());
+				texture.updateChangesAfterEdit();
 			}
 		}
 
@@ -2116,7 +2126,8 @@ BARS.defineActions(function() {
 
 						if (face.texture !== null) {
 							let texture = face.getTexture();
-							if (texture && texture.ctx) {
+							let target = texture && texture.getActiveCanvas();
+							if (target && target.ctx) {
 								let factor_x = texture.width / UVEditor.getUVWidth();
 								let factor_y = texture.height / UVEditor.getUVHeight();
 								let uv = face.uv;
@@ -2125,9 +2136,9 @@ BARS.defineActions(function() {
 								let w = Math.ceil(Math.abs(uv[2] - uv[0]) * factor_x) || 1;
 								let h = Math.ceil(Math.abs(uv[3] - uv[1]) * factor_y) || 1;
 								UVEditor._originalPixels[key] = {
-									texture,
+									texture, target,
 									x, y, w, h,
-									pixels: texture.ctx.getImageData(x, y, w, h)
+									pixels: target.ctx.getImageData(x - target.offset[0], y - target.offset[1], w, h)
 								};
 							}
 						}
@@ -3914,7 +3925,8 @@ Interface.definePanels(function() {
 								points += 2;
 								if (do_move_texture && face.texture !== null) {
 									let texture = face.getTexture();
-									if (texture && texture.ctx) {
+									let target = texture && texture.getActiveCanvas();
+									if (target && target.ctx) {
 										let factor_x = texture.width / UVEditor.getUVWidth();
 										let factor_y = texture.height / UVEditor.getUVHeight();
 										let uv = face.uv;
@@ -3923,9 +3935,9 @@ Interface.definePanels(function() {
 										let w = Math.ceil(Math.abs(uv[2] - uv[0]) * factor_x) || 1;
 										let h = Math.ceil(Math.abs(uv[3] - uv[1]) * factor_y) || 1;
 										originalFaceData[element.uuid + ':' + fkey] = {
-											texture,
+											texture, target,
 											x, y, w, h,
-											pixels: texture.ctx.getImageData(x, y, w, h)
+											pixels: target.ctx.getImageData(x - target.offset[0], y - target.offset[1], w, h)
 										};
 									}
 								}
@@ -3989,8 +4001,8 @@ Interface.definePanels(function() {
 												if (data && data.pixels) {
 													let rotated = rotateImageDataByDegrees(data.pixels, cumulative_rotation);
 													let clearSize = Math.max(data.w, data.h);
-													data.texture.ctx.clearRect(data.x, data.y, clearSize, clearSize);
-													data.texture.ctx.putImageData(rotated, data.x, data.y);
+													data.target.ctx.clearRect(data.x - data.target.offset[0], data.y - data.target.offset[1], clearSize, clearSize);
+													putImageDataOnTexture(data.target, rotated, data.x, data.y);
 													texturesModified.add(data.texture);
 												}
 											}
@@ -4049,7 +4061,7 @@ Interface.definePanels(function() {
 							// Update texture display during drag
 							if (do_move_texture) {
 								for (let texture of texturesModified) {
-									texture.updateSource(texture.canvas.toDataURL());
+									texture.updateChangesAfterEdit();
 								}
 							}
 
