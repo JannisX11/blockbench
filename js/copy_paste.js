@@ -1,4 +1,4 @@
-import { clipboard } from "./native_apis";
+
 
 export const Clipbench = {
 	elements: [],
@@ -120,7 +120,7 @@ export const Clipbench = {
 		if (p == 'outliner' && Modes.edit) {
 			return Clipbench.types.outliner;
 		}
-		if (isApp && clipboard.readText()) {
+		if (isApp && await navigator.clipboard.readText()) {
 			return Clipbench.types.text;
 		}
 	},
@@ -184,11 +184,12 @@ export const Clipbench = {
 	},
 	async paste(event) {
 		let match = SharedActions.run('paste', event);
+		console.log('paste', match)
 		if (match) return;
 
 		switch (await Clipbench.getPasteType()) {
 			case 'text':
-				let text = isApp ? clipboard.readText() : await navigator.clipboard.readText();
+				let text = await navigator.clipboard.readText();
 				Blockbench.dispatchEvent('paste_text', {text});
 				break;
 			case 'display_slot':
@@ -217,15 +218,55 @@ export const Clipbench = {
 				break;
 		}
 	},
+	setClipboard(type, content) {
+		let encoded = JSON.stringify({
+			type, content
+		});
+		navigator.clipboard.write([
+			new ClipboardItem({
+				'web application/bbdata': new Blob([encoded], { type: 'web application/bbdata' })
+			}, {presentationStyle: 'inline'})
+		]);
+	},
+	async readClipboard() {
+		let items = await navigator.clipboard.read();
+		let raw;
+
+		for (let item of items) {
+			if (item.types.includes('web application/bbdata')) {
+				let blob = await item.getType('web application/bbdata');
+				raw = await blob.text();
+			}
+		}
+		if (!raw) return;
+
+		let type = null, content = null;
+		try {
+			let result = JSON.parse(raw);
+			type = result.type;
+			content = result.content;
+		} catch (err) {console.error('Malformatted clipboard', err)}
+		if (!type) return;
+		
+		if (type === 'elements' && content) {
+			Clipbench.groups = undefined;
+			Clipbench.elements = content;
+		} else if (type === 'groups' && content) {
+			Clipbench.groups = content;
+			Clipbench.elements = [];
+		} else if (type == 'animation') {
+			Clipbench.animation = content;
+		} else if (type == 'keyframes') {
+			Clipbench.animation = content;
+		}
+	},
 	setGroups(groups) {
 		if (!groups || !groups.length) {
 			Clipbench.groups = undefined
 			return;
 		}
 		Clipbench.groups = groups.map(group => group.getSaveCopy(true))
-		if (isApp) {
-			clipboard.writeHTML(JSON.stringify({type: 'groups', content: Clipbench.groups}))
-		}
+		Clipbench.setClipboard('groups', Clipbench.groups);
 	},
 	setElements(arr) {
 		if (!arr) {
@@ -236,14 +277,10 @@ export const Clipbench = {
 			if (element.getTypeBehavior('duplicatable') == false) return;
 			Clipbench.elements.push(element.getSaveCopy())
 		})
-		if (isApp) {
-			clipboard.writeHTML(JSON.stringify({type: 'elements', content: Clipbench.elements}))
-		}
+		Clipbench.setClipboard('elements', Clipbench.elements);
 	},
 	setText(text) {
-		if (isApp) {
-			clipboard.writeText(text)
-		} else if (navigator.clipboard) {
+		if (navigator.clipboard) {
 			navigator.clipboard.writeText(text);
 		} else {
 			document.execCommand('copy')
@@ -302,7 +339,7 @@ export const Clipbench = {
 		Undo.finishEdit('Paste mesh selection');
 		Canvas.updateView({elements: Mesh.selected, selection: true})
 	},
-	pasteOutliner(event) {
+	async pasteOutliner(event) {
 		let new_groups = [];
 		Undo.initEdit({outliner: true, elements: [], groups: new_groups, selection: true});
 		//Group
@@ -313,20 +350,10 @@ export const Clipbench = {
 		} else if (Outliner.selected[0]) {
 			target = Outliner.selected[0]
 		}
-		Outliner.selected.length = 0
-		if (isApp) {
-			let raw = clipboard.readHTML()
-			try {
-				let data = JSON.parse(raw)
-				if (data.type === 'elements' && data.content) {
-					Clipbench.groups = undefined;
-					Clipbench.elements = data.content;
-				} else if (data.type === 'groups' && data.content) {
-					Clipbench.groups = data.content;
-					Clipbench.elements = [];
-				}
-			} catch (err) {}
-		}
+		Outliner.selected.length = 0;
+
+		await Clipbench.readClipboard();
+
 		if (Clipbench.groups) {
 			function iterate(obj, parent) {
 				if (obj.children) {
@@ -423,26 +450,29 @@ export const Clipbench = {
 
 		Undo.finishEdit('Paste Elements', {outliner: true, elements: selected, groups: new_groups, selection: true});
 	},
-	pasteImage() {
-		function loadFromDataUrl(dataUrl) {
-			if (!dataUrl || dataUrl.length < 32) return;
-
-			Codecs.image.load(dataUrl);
+	async pasteImage() {
+		let data_url;
+		try {
+			data_url = await Clipbench.readImage();
+		} catch (err) {
+			console.error(err);
 		}
-	
-		if (isApp) {
-			// TODO: Upgrade Clipboard API usage: https://www.electronjs.org/blog/electron-44-0
-			var image = clipboard.readImage().toDataURL();
-			loadFromDataUrl(image);
-		} else {
-			navigator.clipboard.read().then(content => {
-				if (content && content[0] && content[0].types.includes('image/png')) {
-					content[0].getType('image/png').then(blob => {
-						let url = URL.createObjectURL(blob);
-						loadFromDataUrl(url);
-					})
-				}
-			}).catch(() => {})
+		if (!data_url || data_url.length < 32) return;
+
+		Codecs.image.load(data_url);
+	},
+	async readImage(format = 'image/png') {
+		let items = await navigator.clipboard.read();
+		for (let item of items) {
+			if (!item || !item.types.includes(format)) continue;
+			let blob = await item.getType(format)
+
+			return await new Promise((resolve, reject) => {
+				let reader = new FileReader();
+				reader.onload = () => resolve(reader.result);
+				reader.onerror = () => reject(reader.error);
+				reader.readAsDataURL(blob);
+			});
 		}
 	}
 }

@@ -4,7 +4,6 @@ const NULL = null;
 /** @internal */
 export {
 	NULL as electron,
-	NULL as clipboard,
 	NULL as shell,
 	NULL as nativeImage,
 	NULL as ipcRenderer,

@@ -1,7 +1,7 @@
 import { Blockbench } from "../api";
 import { Filesystem } from "../file_system";
 import { openMolangEditor } from "./molang_editor";
-import { clipboard, fs, ipcRenderer } from "../native_apis";
+import { fs, ipcRenderer } from "../native_apis";
 import { ScopeColors } from "../multi_file_editing";
 import { dragHelper } from "../util/drag_helper";
 import { definePanels } from "../interface/panels";
@@ -869,21 +869,10 @@ let a: BBAnimation
 Clipbench.setAnimation = function() {
 	if (!Animation.selected && !AnimationController.selected) return;
 	Clipbench.animation = AnimationItem.selected.getUndoCopy();
-
-	if (isApp) {
-		clipboard.writeHTML(JSON.stringify({type: 'animation', content: Clipbench.animation}));
-	}
+	Clipbench.setClipboard('animation', Clipbench.animation);
 }
 Clipbench.pasteAnimation = function() {
-	if (isApp) {
-		var raw = clipboard.readHTML()
-		try {
-			var data = JSON.parse(raw)
-			if (data.type === 'animation' && data.content) {
-				Clipbench.animation = data.content
-			}
-		} catch (err) {}
-	}
+	Clipbench.readClipboard();
 	if (!Clipbench.animation || !Format.animation_mode) return;
 
 	if (Clipbench.animation.type == 'animation_controller') {

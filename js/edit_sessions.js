@@ -1,5 +1,5 @@
 import Peer from "peerjs";
-import { clipboard, getPCUsername } from "./native_apis";
+import { getPCUsername } from "./native_apis";
 import { definePanels } from "./interface/panels";
 
 export class EditSession {
@@ -157,27 +157,6 @@ export class EditSession {
 		}
 		Interface.tab_bar.$forceUpdate();
 		TickUpdates.interface = true;
-	}
-	copyToken() {
-		let input = document.getElementById('edit_session_token');
-		if (this.active) {
-			input.focus()
-			document.execCommand('selectAll')
-			document.execCommand('copy')
-		} else {
-			if (isApp) {
-				var token = clipboard.readText()
-				if (EditSession.matchToken(token)) {
-					input.value = token;
-				}
-			} else {
-				navigator.clipboard.readText().then((token) => {
-					if (EditSession.matchToken(token)) {
-						input.value = token;
-					}
-				})
-			}
-		}
 	}
 	initNewModel(force) {	
 		if (this.active && this.hosting) {
@@ -475,12 +454,6 @@ BARS.defineActions(function() {
 					username = getPCUsername()
 				}
 				token = EditSession.token;
-				if (!token && isApp) {
-					let clipboard_token = clipboard.readText()
-					if (EditSession.matchToken(clipboard_token) && !$('#edit_session_token').val()) {
-						token = clipboard_token;
-					}
-				}
 			}
 
 			new Dialog({

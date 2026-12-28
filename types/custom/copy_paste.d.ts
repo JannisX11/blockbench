@@ -28,6 +28,8 @@ declare global {
             let mesh_selection = 'fa-gem';
             let outliner = 'fas.fa-cube';
         }
+        function setClipboard(type: string, content: any): void;
+        function readClipboard(): void;
         function getCopyType(mode: any, check: any): Clipbench.types;
         function getPasteType(): Promise<Clipbench.types>;
         function copy(event: Event, cut: any): void;
@@ -43,6 +45,7 @@ declare global {
         function pasteImage(): void;
         function setAnimation(): void;
         function pasteAnimation(): void;
+        async function readImage(format?: string): Promise<string>
         let animation: any
     }
 }

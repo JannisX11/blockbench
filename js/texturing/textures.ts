@@ -2,7 +2,7 @@ import VertShader from './../shaders/texture.vert.glsl';
 import FragShader from './../shaders/texture.frag.glsl';
 import { prepareShader } from '../shaders/shader';
 import { Blockbench } from '../api';
-import { clipboard, fs, ipcRenderer, nativeImage, openFileInEditor } from '../native_apis';
+import { fs, ipcRenderer, openFileInEditor } from '../native_apis';
 import { Filesystem } from '../file_system';
 import { isImageEditorValid } from '../desktop';
 import { editUVSizeDialog } from '../uv/uv_size';
@@ -2763,18 +2763,16 @@ Clipbench.setTexture = function(texture: Texture) {
 	Clipbench.texture.saved = false;
 	Clipbench.texture.source = texture.getDataURL();
 
-	if (isApp) {
-		//Sets the raw image of the texture
-		if (texture.mode === 'bitmap') {
-			var img = nativeImage.createFromDataURL(texture.source);
-		} else {
-			var img = nativeImage.createFromPath(texture.source.split('?')[0]);
-		}
-		clipboard.writeImage(img);
-	}
+	texture.canvas.toBlob(blob => {
+		navigator.clipboard.write([
+			new ClipboardItem({
+				[blob.type]: blob,
+			}),
+		]);
+	});
 }
 Clipbench.pasteTextures = function() {
-	function loadFromDataUrl(dataUrl) {
+	function loadFromDataUrl(dataUrl: string) {
 		if (!dataUrl || dataUrl.length < 32) return;
 		var texture = new Texture({name: 'pasted', folder: 'block' }).fillParticle().convertToInternal(dataUrl)
 		texture.load().add(true);
@@ -2790,18 +2788,10 @@ Clipbench.pasteTextures = function() {
 		}, 40)
 		Clipbench.texture = null;
 
-	} else if (isApp) {
-		var image = clipboard.readImage().toDataURL();
-		loadFromDataUrl(image);
 	} else {
-		navigator.clipboard.read().then(content => {
-			if (content && content[0] && content[0].types.includes('image/png')) {
-				content[0].getType('image/png').then(blob => {
-					let url = URL.createObjectURL(blob);
-					loadFromDataUrl(url);
-				})
-			}
-		}).catch(() => {})
+		Clipbench.readImage().then(data_url => {
+			loadFromDataUrl(data_url);
+		});
 	}
 }
 

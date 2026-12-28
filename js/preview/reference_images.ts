@@ -2,7 +2,6 @@ import { Filesystem } from "../file_system";
 import { FormResultValue } from "../interface/form";
 import { definePanels } from "../interface/panels";
 import { CSS3DObject } from "../lib/CSS3DRenderer";
-import { clipboard } from "../native_apis";
 import { addEventListeners, getAverageRGB } from "../util/util";
 import { Preview } from "./preview";
 
@@ -1410,23 +1409,10 @@ BARS.defineActions(function() {
 			if (!ReferenceImageMode.active) {
 				ReferenceImageMode.activate()
 			}
-			if (isApp) {
-				var image = clipboard.readImage().toDataURL();
-				if (image.length > 32) {
-					ReferenceImageMode.importReferences([{content: image, name: 'Pasted', path: ''}]);
-				}
-			} else {
-				navigator.clipboard.read().then(content => {
-					if (content && content[0] && content[0].types.includes('image/png')) {
-						content[0].getType('image/png').then(blob => {
-							let url = URL.createObjectURL(blob);
-							if (image.length > 32) {
-								ReferenceImageMode.importReferences([{content: url, name: 'Pasted', path: ''}]);
-							}
-						})
-					}
-				})
-			}
+			Clipbench.readImage().then(data_url => {
+				if (!data_url || data_url.length < 32) return;
+				ReferenceImageMode.importReferences([{content: data_url, name: 'Pasted', path: ''}]);
+			})
 		}
 	});
 	new Action('toggle_all_reference_images', {

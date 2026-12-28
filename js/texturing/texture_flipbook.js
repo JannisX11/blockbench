@@ -1,4 +1,3 @@
-import { clipboard, nativeImage } from "../native_apis";
 
 export const TextureAnimator = {
 	isPlaying: false,
@@ -489,17 +488,12 @@ BARS.defineActions(function() {
 								x: 0, y: 0,
 								data: selected_frame.data_url,
 							}
-					
-							if (isApp) {
-								let img = nativeImage.createFromDataURL(Clipbench.image.data);
-								clipboard.writeImage(img);
-							} else {
-								selected_frame.canvas.toBlob(blob => {
-									navigator.clipboard.write([
-										new ClipboardItem({[blob.type]: blob}),
-									]);
-								});
-							}
+
+							selected_frame.canvas.toBlob(blob => {
+								navigator.clipboard.write([
+									new ClipboardItem({[blob.type]: blob}),
+								]);
+							});
 						},
 						paste() {
 							let insert_index = this.frames.findLastIndex(f => f.selected) + 1;
@@ -528,18 +522,10 @@ BARS.defineActions(function() {
 									insert_index++;
 								}
 
-							} else if (isApp) {
-								var image = clipboard.readImage().toDataURL();
-								addFrame(image);
 							} else {
-								navigator.clipboard.read().then(content => {
-									if (content && content[0] && content[0].types.includes('image/png')) {
-										content[0].getType('image/png').then(blob => {
-											let url = URL.createObjectURL(blob);
-											addFrame(url);
-										})
-									}
-								}).catch(() => {})
+								Clipbench.readImage().then(data_url => {
+									addFrame(data_url);
+								});
 							}
 						},
 						resizeFrames() {

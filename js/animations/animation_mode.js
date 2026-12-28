@@ -1,7 +1,7 @@
 import MolangParser from "molangjs";
 import Wintersky from 'wintersky';
 import { Mode } from "../modes";
-import { clipboard, fs } from "../native_apis";
+import { fs } from "../native_apis";
 import { openMolangEditor } from "./molang_editor";
 import './mirror_animating'
 import { definePanels } from "../interface/panels";
@@ -1013,9 +1013,7 @@ BARS.defineActions(function() {
 			for (let kf of new_keyframes) {
 				kf.remove();
 			}
-			if (isApp) {
-				clipboard.writeHTML(JSON.stringify({type: 'keyframes', content: Clipbench.keyframes}));
-			}
+			Clipbench.setClipboard({type: 'keyframes', content: Clipbench.keyframes});
 		}
 	})
 

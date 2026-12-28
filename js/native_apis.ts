@@ -13,11 +13,10 @@ const PathModule: typeof import("node:path") = require('path');
 const os: typeof import("node:os") = require('os');
 const currentwindow = electron.getCurrentWindow();
 const dialog = electron.dialog;
-const clipboard = electron.clipboard;
 
 /** @internal */
 export {
-	electron, clipboard, shell, ipcRenderer, webUtils,
+	electron, shell, ipcRenderer, webUtils,
 	app, fs, NodeBuffer, zlib, child_process, https, PathModule, os, currentwindow, dialog,
 	Buffer, nativeImage
 }
@@ -56,7 +55,6 @@ const REQUESTABLE_APIS = [
 	'os',
 	'v8',
 	'dialog',
-	'clipboard',
 	'shell',
 ];
 const API_DESCRIPTIONS = {
@@ -67,7 +65,6 @@ const API_DESCRIPTIONS = {
 	os: 'see information about your computer',
 	https: 'create servers and talk to other servers',
 	dialog: 'open native dialogs',
-	clipboard: 'read and write to the clipboard',
 	shell: 'open files, folders, and links, and move objects to trash',
 };
 type PluginPermissions = {
@@ -187,8 +184,6 @@ function getModule(module_name: string, plugin_id: string, plugin: PluginOrDevTo
 		return createScopedFS(options2.scope);
 	} else if (no_namespace_name == 'process') {
 		return process;
-	} else if (no_namespace_name == 'clipboard') {
-		return clipboard;
 	} else if (no_namespace_name == 'shell') {
 		return shell;
 	} else if (no_namespace_name == 'dialog') {

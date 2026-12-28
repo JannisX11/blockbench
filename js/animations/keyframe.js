@@ -1,6 +1,5 @@
 import { definePanels } from "../interface/panels";
 import { markerColors } from "../marker_colors";
-import { clipboard } from "../native_apis";
 import { invertMolang, processMolangReturn } from "../util/molang";
 import { openMolangEditor } from "./molang_editor";
 
@@ -791,20 +790,10 @@ Object.assign(Clipbench, {
 			}
 			Clipbench.keyframes.push(copy)
 		})
-		if (isApp) {
-			clipboard.writeHTML(JSON.stringify({type: 'keyframes', content: Clipbench.keyframes}))
-		}
+		Clipbench.setClipboard('keyframes', Clipbench.keyframes);
 	},
 	pasteKeyframes() {
-		if (isApp) {
-			var raw = clipboard.readHTML()
-			try {
-				var data = JSON.parse(raw)
-				if (data.type === 'keyframes' && data.content) {
-					Clipbench.keyframes = data.content
-				}
-			} catch (err) {}
-		}
+		Clipbench.readClipboard();
 		if (Clipbench.keyframes && Clipbench.keyframes.length) {
 
 			if (!Animation.selected) return;

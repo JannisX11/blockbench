@@ -1,5 +1,4 @@
 import { PointerTarget } from "../interface/pointer_target";
-import { clipboard, nativeImage } from "../native_apis";
 import { RenderTargetSnapshot } from "../preview/render_target";
 import { hslToRgb, rgbToHsl } from "../util/color";
 import { Dynamic2DMap } from "../util/dynamic_2d_map";
@@ -2696,18 +2695,13 @@ SharedActions.add('copy', {
 		}
 
 
-		if (isApp) {
-			let img = nativeImage.createFromDataURL(Clipbench.image.data);
-			clipboard.writeImage(img);
-		} else {
-			canvas.toBlob(blob => {
-				navigator.clipboard.write([
-					new ClipboardItem({
-						[blob.type]: blob,
-					}),
-				]);
-			});
-		}
+		canvas.toBlob(blob => {
+			navigator.clipboard.write([
+				new ClipboardItem({
+					[blob.type]: blob,
+				}),
+			]);
+		});
 
 		if (cut) {
 			SharedActions.runSpecific('delete', 'image_content', event, {message: 'Cut texture selection'});
@@ -2756,20 +2750,10 @@ SharedActions.add('paste', {
 		}
 		
 	
-		if (isApp) {
-			var image = clipboard.readImage().toDataURL();
-			loadFromDataUrl(image);
-		} else {
-			navigator.clipboard.read().then(content => {
-				if (content && content[0] && content[0].types.includes('image/png')) {
-					content[0].getType('image/png').then(blob => {
-						let url = URL.createObjectURL(blob);
-						loadFromDataUrl(url);
-					})
-				}
-			}).catch(() => {})
-		}
-		
+		Clipbench.readImage().then(data_url => {
+			if (!data_url || data_url.length < 32) return;
+			loadFromDataUrl(data_url);
+		});
 	}
 })
 SharedActions.add('duplicate', {
