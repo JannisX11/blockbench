@@ -3052,7 +3052,7 @@ Interface.definePanels(function() {
 				},
 				updateTextureCanvas() {
 					if (!this.texture) return;
-					this.texture.canvas.style.objectPosition = `0 ${-this.texture.currentFrame * this.inner_height}px`;
+					this.texture.canvas.style.objectPosition = `0 calc(${-this.texture.currentFrame} * var(--inner-height))`;
 					this.texture.canvas.style.objectFit = this.texture.frameCount > 1 ? 'cover' : 'fill';
 					this.texture.canvas.style.imageRendering = this.texture.width < this.inner_width ? 'inherit' : 'auto';
 
