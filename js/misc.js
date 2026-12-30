@@ -44,7 +44,9 @@ export const mouse_pos = {x:0,y:0}
 export const sort_collator = new Intl.Collator(undefined, {numeric: true, sensitivity: 'base'});
 
 export function canvasGridSize(shift, ctrl) {
-	if (!shift && !ctrl) {
+	if (!Project.snap_increment_enabled) {
+		return 1.0 / 65536.0;
+	} else if (!shift && !ctrl) {
 		return 16 / Math.clamp(settings.edit_size.value, 1, 512)
 	} else if (ctrl && shift) {
 		return 16 / Math.clamp(settings.ctrl_shift_size.value, 1, 4096)
