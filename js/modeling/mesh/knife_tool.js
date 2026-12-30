@@ -40,9 +40,13 @@ export class KnifeToolContext {
 		this.toast = Blockbench.showToastNotification({
 			text: tl('message.knife_tool.confirm', [Keybinds.extra.confirm.keybind.label]),
 			icon: BarItems.knife_tool.icon,
-			click: () => {
-				this.apply();
-			}
+			buttons: [{
+				text: 'message.knife_tool.confirm.apply',
+				click: () => {
+					this.apply();
+				},
+				close_on_click: true
+			}]
 		});
 	}
 	hover(data) {
