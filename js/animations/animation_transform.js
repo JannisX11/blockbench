@@ -130,7 +130,9 @@ new TransformerModule('animation', {
 
 			updateRotationKeyframeFromMesh();
 		
-		} else if (tool_id === 'rotate_tool' && getEditTransformSpace() == 2 && [0, 1, 2].find(axis => axis !== axis_number && transform_keyframes[0].get(getAxisLetter(axis))) !== undefined) {
+		} else if (tool_id === 'rotate_tool' && getEditTransformSpace() == 2 && [0, 1, 2].find(axis => axis !== axis_number && mesh.rotation[getAxisLetter(axis)]) !== undefined) {
+			// Adding to one Euler angle rotates around the local axis only while the other angles are zero.
+			// The rest rotation of the node counts too, not only the keyframe: the keyframe is added to it.
 
 			let old_order = mesh.rotation.order;
 			mesh.rotation.reorder(axis_number == 0 ? 'ZYX' : (axis_number == 1 ? 'ZXY' : 'XYZ'))
