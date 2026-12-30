@@ -1,3 +1,4 @@
+import { getMarkerSpriteScale, keepMarkerSpriteScreenSize } from "../../preview/marker_sprite";
 
 export class NullObject extends OutlinerElement {
 	constructor(data, uuid) {
@@ -215,6 +216,7 @@ export class NullObject extends OutlinerElement {
 
 	const map = new THREE.TextureLoader().load( 'assets/null_object.png' );
 	map.magFilter = map.minFilter = THREE.NearestFilter;
+	const NULL_OBJECT_ICON_SIZE = 0.38;
 	
 new NodePreviewController(NullObject, {
 	setup(element) {
@@ -224,6 +226,7 @@ new NodePreviewController(NullObject, {
 			sizeAttenuation: false
 		});
 		var mesh = new THREE.Sprite(material);
+		keepMarkerSpriteScreenSize(mesh, NULL_OBJECT_ICON_SIZE);
 		Project.nodes_3d[element.uuid] = mesh;
 		mesh.name = element.uuid;
 		mesh.userData.type = element.type;
@@ -256,8 +259,8 @@ new NodePreviewController(NullObject, {
 		this.dispatchEvent('update_selection', {element});
 	},
 	updateWindowSize(element) {
-		let size = 0.38 * Preview.selected.camera.fov / Preview.selected.height;
-		element.mesh.scale.set(size, size, size);
+		let size = getMarkerSpriteScale(Preview.selected.camera, Preview.selected.height, NULL_OBJECT_ICON_SIZE);
+		if (size) element.mesh.scale.set(size, size, size);
 	}
 })
 
