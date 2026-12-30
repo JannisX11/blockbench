@@ -1568,16 +1568,15 @@ new NodePreviewController(Cube, {
 
 		this.dispatchEvent('update_painting_grid', {element: cube});
 	},
-	viewportRectangleOverlap(element, {projectPoint, rect_start, rect_end, preview}) {
+	viewportRectangleOverlap(element, {projectEdge, rect_start, rect_end, preview}) {
 		let {mesh} = element;
-		let vector = Reusable.vec2;
 
-		let vertices = NodePreviewController.ProjectedVerticesCache.get(element.uuid);
-		if (!vertices) {
+		let edges = NodePreviewController.ProjectedVerticesCache.get(element.uuid);
+		if (!edges) {
 			var adjustedFrom = element.from.slice();
 			var adjustedTo = element.to.slice();
 			adjustFromAndToForInflateAndStretch(adjustedFrom, adjustedTo, element);
-			vertices = [
+			let vertices = [
 				[adjustedFrom[0] , adjustedFrom[1] , adjustedFrom[2] ],
 				[adjustedFrom[0] , adjustedFrom[1] , adjustedTo[2]   ],
 				[adjustedFrom[0] , adjustedTo[1]   , adjustedTo[2]   ],
@@ -1588,21 +1587,26 @@ new NodePreviewController(Cube, {
 				[adjustedTo[0]   , adjustedTo[1]   , adjustedFrom[2] ],
 			].map(coords => {
 				coords.V3_subtract(element.origin);
-				vector.fromArray(coords);
-				mesh.localToWorld(vector);
-				return projectPoint(vector);
+				return mesh.localToWorld(new THREE.Vector3().fromArray(coords));
 			});
-			NodePreviewController.ProjectedVerticesCache.set(element.uuid, vertices);
+			edges = [
+				[0, 1], [1, 2], [2, 3], [3, 0],
+				[4, 5], [5, 6], [6, 7], [7, 4],
+				[0, 4], [1, 5], [2, 6], [3, 7],
+			].map(([a, b]) => projectEdge(vertices[a], vertices[b])).filter(edge => edge);
+			NodePreviewController.ProjectedVerticesCache.set(element.uuid, edges);
 		}
 
 		// Min max overlap with rectangle
 		let min = [Infinity, Infinity];
 		let max = [-Infinity, -Infinity];
-		for (let vertex of vertices) {
-			min[0] = Math.min(min[0], vertex[0]);
-			min[1] = Math.min(min[1], vertex[1]);
-			max[0] = Math.max(max[0], vertex[0]);
-			max[1] = Math.max(max[1], vertex[1]);
+		for (let edge of edges) {
+			for (let point of edge) {
+				min[0] = Math.min(min[0], point[0]);
+				min[1] = Math.min(min[1], point[1]);
+				max[0] = Math.max(max[0], point[0]);
+				max[1] = Math.max(max[1], point[1]);
+			}
 		}
 		let no_overlap = (min[0] > rect_end[0] || rect_start[0] > max[0]) ||
 						 (min[1] > rect_end[1] || rect_start[1] > max[1]);
@@ -1610,26 +1614,11 @@ new NodePreviewController(Cube, {
 			return false;
 		}
 
-		let is_on_screen = vertices.some(vertex => {
-			return (vertex[0] >= 0 && vertex[0] <= preview.width
-				 && vertex[1] >= 0 && vertex[1] <= preview.height);
-		})
-		return is_on_screen && (
-			   lineIntersectsReactangle(vertices[0], vertices[1], rect_start, rect_end)
-			|| lineIntersectsReactangle(vertices[1], vertices[2], rect_start, rect_end)
-			|| lineIntersectsReactangle(vertices[2], vertices[3], rect_start, rect_end)
-			|| lineIntersectsReactangle(vertices[3], vertices[0], rect_start, rect_end)
-
-			|| lineIntersectsReactangle(vertices[4], vertices[5], rect_start, rect_end)
-			|| lineIntersectsReactangle(vertices[5], vertices[6], rect_start, rect_end)
-			|| lineIntersectsReactangle(vertices[6], vertices[7], rect_start, rect_end)
-			|| lineIntersectsReactangle(vertices[7], vertices[4], rect_start, rect_end)
-
-			|| lineIntersectsReactangle(vertices[0], vertices[4], rect_start, rect_end)
-			|| lineIntersectsReactangle(vertices[1], vertices[5], rect_start, rect_end)
-			|| lineIntersectsReactangle(vertices[2], vertices[6], rect_start, rect_end)
-			|| lineIntersectsReactangle(vertices[3], vertices[7], rect_start, rect_end)
-		);
+		let is_on_screen = edges.some(edge => edge.some(point => {
+			return (point[0] >= 0 && point[0] <= preview.width
+				 && point[1] >= 0 && point[1] <= preview.height);
+		}));
+		return is_on_screen && edges.some(edge => lineIntersectsReactangle(edge[0], edge[1], rect_start, rect_end));
 	}
 })
 

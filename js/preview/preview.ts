@@ -1794,12 +1794,60 @@ export class Preview {
 		let widthHalf = 0.5 * this.canvas.width / window.devicePixelRatio;
 		let heightHalf = 0.5 * this.canvas.height / window.devicePixelRatio;
 
-		function projectPoint(vector: THREE.Vector3): ArrayVector2 {
-			vector.project(scope.camera);
+		// A point behind a perspective camera gets a negative w, so projecting it mirrors it
+		// through the screen center, and the 2D segment between a point in front and a point
+		// behind covers exactly the part of the line that the edge does not occupy.
+		// Edges are cut just in front of the camera plane, where w is still positive.
+		// The near and far planes do not limit selection: what they clip is still selectable.
+		let view_matrix = this.camera.matrixWorldInverse;
+		let projection_matrix = this.camera.projectionMatrix;
+		let cut_z = this.camera instanceof THREE.PerspectiveCamera ? -1e-6 : Infinity;
+		let edge_start = new THREE.Vector3();
+		let edge_end = new THREE.Vector3();
+
+		function viewToScreen(vector: THREE.Vector3): ArrayVector2 {
+			vector.applyMatrix4(projection_matrix);
 			return [
 				 ( vector.x * widthHalf ) + widthHalf,
 				-( vector.y * heightHalf ) + heightHalf
 			]
+		}
+		// Changes the vector. Returns null for a point behind the camera.
+		function projectPoint(vector: THREE.Vector3): ArrayVector2 | null {
+			vector.applyMatrix4(view_matrix);
+			if (vector.z > cut_z) return null;
+			return viewToScreen(vector);
+		}
+		// Keeps the vectors. Returns the part of the edge in front of the camera, or null.
+		function projectEdge(start: THREE.Vector3, end: THREE.Vector3): [ArrayVector2, ArrayVector2] | null {
+			let a = edge_start.copy(start).applyMatrix4(view_matrix);
+			let b = edge_end.copy(end).applyMatrix4(view_matrix);
+			let a_behind = a.z > cut_z;
+			let b_behind = b.z > cut_z;
+			if (a_behind && b_behind) return null;
+			if (a_behind) {
+				a.lerp(b, (a.z - cut_z) / (a.z - b.z));
+			} else if (b_behind) {
+				b.lerp(a, (b.z - cut_z) / (b.z - a.z));
+			}
+			return [viewToScreen(a), viewToScreen(b)];
+		}
+		// Keeps the vectors. Returns the part of the polygon in front of the camera, or null.
+		function projectPolygon(points: THREE.Vector3[]): ArrayVector2[] | null {
+			let view_points = points.map(point => point.clone().applyMatrix4(view_matrix));
+			let clipped: THREE.Vector3[] = [];
+			for (let i = 0; i < view_points.length; i++) {
+				let a = view_points[i];
+				let b = view_points[(i+1) % view_points.length];
+				let a_behind = a.z > cut_z;
+				let b_behind = b.z > cut_z;
+				if (!a_behind) clipped.push(a);
+				if (a_behind != b_behind) {
+					clipped.push(a.clone().lerp(b, (a.z - cut_z) / (a.z - b.z)));
+				}
+			}
+			if (clipped.length < 3) return null;
+			return clipped.map(viewToScreen);
 		}
 
 		unselectAllElements();
@@ -1817,7 +1865,7 @@ export class Preview {
 					} else {
 						isSelected = element.preview_controller.viewportRectangleOverlap(
 							element,
-							{projectPoint, extend_selection, rect_start, rect_end, preview: this}
+							{projectPoint, projectEdge, projectPolygon, extend_selection, rect_start, rect_end, preview: this}
 						);
 					}
 
@@ -1826,7 +1874,7 @@ export class Preview {
 				} else {
 					isSelected = element.preview_controller.viewportRectangleOverlap(
 						element,
-						{projectPoint, extend_selection, rect_start, rect_end, preview: this}
+						{projectPoint, projectEdge, projectPolygon, extend_selection, rect_start, rect_end, preview: this}
 					);
 				}
 			}

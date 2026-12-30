@@ -467,8 +467,7 @@ new NodePreviewController(BoundingBox, {
 
 		this.dispatchEvent('update_visibility', {element});
 	},
-	viewportRectangleOverlap(element, {projectPoint, rect_start, rect_end, preview}) {
-		let vector = Reusable.vec2;
+	viewportRectangleOverlap(element, {projectEdge, rect_start, rect_end, preview}) {
 		var adjustedFrom = element.from;
 		var adjustedTo = element.to;
 
@@ -481,32 +480,17 @@ new NodePreviewController(BoundingBox, {
 			[adjustedTo[0]   , adjustedFrom[1] , adjustedTo[2]   ],
 			[adjustedTo[0]   , adjustedTo[1]   , adjustedTo[2]   ],
 			[adjustedTo[0]   , adjustedTo[1]   , adjustedFrom[2] ],
-		].map(coords => {
-			//coords.V3_subtract(element.origin);
-			vector.fromArray(coords);
-			//mesh.localToWorld(vector);
-			return projectPoint(vector);
-		})
-		let is_on_screen = vertices.find(vertex => {
-			return (vertex[0] >= 0 && vertex[0] <= preview.width
-					&& vertex[1] >= 0 && vertex[1] <= preview.height);
-		})
-		return is_on_screen && (
-				lineIntersectsReactangle(vertices[0], vertices[1], rect_start, rect_end)
-			|| lineIntersectsReactangle(vertices[1], vertices[2], rect_start, rect_end)
-			|| lineIntersectsReactangle(vertices[2], vertices[3], rect_start, rect_end)
-			|| lineIntersectsReactangle(vertices[3], vertices[0], rect_start, rect_end)
-
-			|| lineIntersectsReactangle(vertices[4], vertices[5], rect_start, rect_end)
-			|| lineIntersectsReactangle(vertices[5], vertices[6], rect_start, rect_end)
-			|| lineIntersectsReactangle(vertices[6], vertices[7], rect_start, rect_end)
-			|| lineIntersectsReactangle(vertices[7], vertices[4], rect_start, rect_end)
-
-			|| lineIntersectsReactangle(vertices[0], vertices[4], rect_start, rect_end)
-			|| lineIntersectsReactangle(vertices[1], vertices[5], rect_start, rect_end)
-			|| lineIntersectsReactangle(vertices[2], vertices[6], rect_start, rect_end)
-			|| lineIntersectsReactangle(vertices[3], vertices[7], rect_start, rect_end)
-		);
+		].map(coords => new THREE.Vector3().fromArray(coords));
+		let edges = [
+			[0, 1], [1, 2], [2, 3], [3, 0],
+			[4, 5], [5, 6], [6, 7], [7, 4],
+			[0, 4], [1, 5], [2, 6], [3, 7],
+		].map(([a, b]) => projectEdge(vertices[a], vertices[b])).filter(edge => edge);
+		let is_on_screen = edges.some(edge => edge.some(point => {
+			return (point[0] >= 0 && point[0] <= preview.width
+					&& point[1] >= 0 && point[1] <= preview.height);
+		}));
+		return is_on_screen && edges.some(edge => lineIntersectsReactangle(edge[0], edge[1], rect_start, rect_end));
 	}
 })
 
