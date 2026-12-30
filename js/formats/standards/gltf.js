@@ -81,7 +81,7 @@ export function buildAnimationTracks(export_scale = Settings.get('model_export_s
 							let original_keyframes = keyframes.slice();
 							original_keyframes.forEach((kf, i) => {
 								let next = original_keyframes[i+1]
-								if (!next) return;
+								if (!next || kf.interpolation == Keyframe.interpolation.step) return;
 
 								let k1 = kf.getArray(kf.data_points.length - 1);
 								let k2 = next.getArray();
@@ -111,6 +111,7 @@ export function buildAnimationTracks(export_scale = Settings.get('model_export_s
 							if (kf.data_points.length > 1 && !kf.getArray(0).equals(kf.getArray(1))) {
 								let new_keyframe = new Keyframe({
 									time: kf.time + 0.004, channel,
+									interpolation: kf.interpolation,
 									data_points: [kf.data_points[1]]
 								}, null, animator)
 								new_keyframe.animator = animator;
@@ -118,13 +119,25 @@ export function buildAnimationTracks(export_scale = Settings.get('model_export_s
 							} 
 						})
 
+						// glTF has one interpolation mode per sampler. Only outgoing keys define segments.
+						let mixed = do_quaternions && keyframes.some(kf => kf.interpolation == Keyframe.interpolation.step)
+							&& keyframes.some((kf, i) => i < keyframes.length - 1 && kf.interpolation != Keyframe.interpolation.step);
 						let interpolation = THREE.InterpolateLinear;
-						keyframes.forEach(kf => {
-							if (kf.interpolation == Keyframe.interpolation.catmullrom) {
+						keyframes.forEach((kf, i) => {
+							if (!mixed && kf.interpolation == Keyframe.interpolation.catmullrom) {
 								interpolation = THREE.InterpolateSmooth
 							}
-							if (kf.interpolation == Keyframe.interpolation.step) {
+							if (!mixed && kf.interpolation == Keyframe.interpolation.step) {
 								interpolation = THREE.InterpolateDiscrete
+							}
+							if (mixed && keyframes[i-1]?.interpolation == Keyframe.interpolation.step) {
+								// Hold the last pose until the float32 time immediately before the jump.
+								let hold = new Float32Array([kf.time]);
+								new Uint32Array(hold.buffer)[0]--;
+								if (hold[0] > Math.fround(times.at(-1))) {
+									times.push(hold[0]);
+									values.push(...values.slice(channel == 'rotation' ? -4 : -3));
+								}
 							}
 							times.push(kf.time);
 							Timeline.time = kf.time;
