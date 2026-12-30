@@ -296,7 +296,9 @@ export class Texture {
 		this.img.onload = () => {
 			const dimensions_changed = tex.userData.old_width !== img.naturalWidth ||
 				tex.userData.old_height !== img.naturalHeight;
-			if (self.width && dimensions_changed) {
+			// A texture that was already uploaded keeps the size of its first upload, so it needs a new one.
+			// That can be the 16x16 placeholder canvas, if something updated the texture before the image loaded
+			if (tex.version > 0 && dimensions_changed) {
 				tex = new THREE.Texture(this.canvas);
 				tex.magFilter = mat.map.magFilter;
 				tex.minFilter = mat.map.minFilter;
@@ -2123,6 +2125,10 @@ export class Texture {
 	 */
 	updateLayerChanges(update_data_url: boolean = false): this {
 		if (!this.layers_enabled || this.width == 0) return this;
+		if (this.canvas.width != this.width || this.canvas.height != this.height) {
+			// The uploaded texture keeps its size (three.js r185), so it is freed and uploaded anew in the new size
+			this.material?.map?.dispose();
+		}
 		this.canvas.width = this.width;
 		this.canvas.height = this.height;
 		for (let layer of this.layers) {
