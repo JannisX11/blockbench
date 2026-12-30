@@ -734,6 +734,11 @@ BARS.defineActions(function() {
 					cube.from[1],
 					cube.from[2] + (cube.to[2] - cube.from[2]) / 2,
 				]
+				// Exclude the pose offset, so that the pose can change while the model is exploded
+				let group = cube.parent;
+				if (group instanceof Group && group.skin_original_origin) {
+					center.V3_subtract(group.origin).V3_add(group.skin_original_origin);
+				}
 				let offset = cube.name.toLowerCase().includes('leg') ? 1 : 0.5;
 				center.V3_multiply(exploded_view ? offset : -offset/(1+offset));
 				cube.from.V3_add(center as ArrayVector3);
