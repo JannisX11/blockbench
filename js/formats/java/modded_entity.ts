@@ -328,7 +328,6 @@ export const Templates = {
 	},
 
 	'1.21.6_yarn': {
-		// The bone and cube output is read by parseYarnModel
 		name: 'Fabric 1.21.6+ (Yarn)',
 		remember: false,
 		integer_size: false,
@@ -513,55 +512,6 @@ function convertPositionsFromLocalToGlobal(/** @type {Group} */ parent: Group | 
 			convertPositionsFromLocalToGlobal(child, newParentOrigin, seenElements)
 		}
 	})
-}
-
-// Matches the bone and cube output of the Yarn templates, exported with Flip Y Axis enabled
-function parseYarnModel(java: string): boolean {
-	// Needs to be set before adding cubes, they use it for their UV
-	let texture_size = java.match(/TexturedModelData\.of\(\w+, (\d+), (\d+)\)/);
-	if (texture_size) {
-		Project.texture_width = parseInt(texture_size[1]);
-		Project.texture_height = parseInt(texture_size[2]);
-	}
-
-	let parts: Record<string, Group> = {};
-	let cube_count = 0;
-	let part_regex = /ModelPartData (\w+) = (\w+)\.addChild\("\w+", ModelPartBuilder\.create\(\)((?:(?!\.addChild\().)*?), ModelTransform\.(?:NONE|(?:of|origin|pivot)\(([-\d.F, ]+)\))/gs;
-	let cube_regex = /\.uv\((-?\d+), (-?\d+)\)(\.mirrored\(\))?\.cuboid\(([-\d.F, ]+?)(?:, new Dilation\(([-\d.F]+)\))?\)/g;
-	for (let [, name, parent_name, cubes, transform = '0, 0, 0'] of java.matchAll(part_regex)) {
-		// Parents are declared before their children, anything else is the model root
-		let parent: Group | 'root' = parts[parent_name] ?? 'root';
-		let [x, y, z, rx = 0, ry = 0, rz = 0] = transform.split(',').map(parseFloat);
-		let origin: ArrayVector3 = [-x, -y, z];
-		origin.V3_add(parent == 'root' ? [0, 24, 0] : parent.origin);
-		let group = parts[name] = new Group({
-			name,
-			origin,
-			rotation: [-Math.radToDeg(rx), -Math.radToDeg(ry), Math.radToDeg(rz)]
-		}).addTo(parent).init();
-
-		for (let [, uv_x, uv_y, mirror, box, inflate = '0'] of cubes.matchAll(cube_regex)) {
-			let [box_x, box_y, box_z, dx, dy, dz] = box.split(',').map(parseFloat);
-			let from: ArrayVector3 = [origin[0] - box_x - dx, origin[1] - box_y - dy, origin[2] + box_z];
-			new Cube({
-				name,
-				uv_offset: [parseInt(uv_x), parseInt(uv_y)],
-				from,
-				to: [from[0] + dx, from[1] + dy, from[2] + dz],
-				origin,
-				inflate: parseFloat(inflate),
-				mirror_uv: !!mirror
-			}).addTo(group).init();
-			cube_count++;
-		}
-	}
-
-	let part_count = Object.keys(parts).length;
-	let is_yarn = java.includes('ModelPartData ');
-	if (is_yarn && (java.split('.addChild(').length-1 > part_count || java.split('.cuboid(').length-1 > cube_count)) {
-		Blockbench.showQuickMessage('Some parts of this model could not be imported', 3000);
-	}
-	return part_count > 0;
 }
 
 const codec = new Codec('modded_entity', {
@@ -1108,11 +1058,6 @@ const codec = new Codec('modded_entity', {
 			// Root elements need to have 24 added to their origin y
 			convertPositionsFromLocalToGlobal(bone, [0, 24, 0])
 		})
-
-		let java = lines.join('\n');
-		if (parseYarnModel(java) && !add?.import_to_current_project) {
-			Project.modded_entity_version = /EntityModel<\w*RenderState>/.test(java) ? '1.21.6_yarn' : '1.17_yarn';
-		}
 
 		Project.geometry_name = geo_name;
 		this.dispatchEvent('parsed', {model});
