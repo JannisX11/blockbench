@@ -327,6 +327,45 @@ export const Templates = {
 		animation_template: 'fabric'
 	},
 
+	'1.21.6_yarn': {
+		// The bone and cube output is read by parseYarnModel
+		name: 'Fabric 1.21.6+ (Yarn)',
+		remember: false,
+		integer_size: false,
+		file:
+			`// Made with Blockbench %(bb_version)
+			// Exported for Minecraft version 1.21.6+ for Yarn
+			// Paste this class into your mod and generate all required imports
+			public class %(identifier) extends EntityModel<%(entity)RenderState> {
+				%(fields)
+				public %(identifier)(ModelPart root) {
+					super(root);
+					%(model_parts)
+				}
+				public static TexturedModelData getTexturedModelData() {
+					ModelData modelData = new ModelData();
+					ModelPartData modelPartData = modelData.getRoot();
+					%(content)
+					return TexturedModelData.of(modelData, %(texture_width), %(texture_height));
+				}
+				@Override
+				public void setAngles(%(entity)RenderState state) {
+					super.setAngles(state);
+				}
+			}`,
+		field: `private final ModelPart %(bone);`,
+		model_part: `?(has_no_parent)this.%(bone) = root.getChild("%(bone)");
+					?(has_parent)this.%(bone) = this.%(parent).getChild("%(bone)");`,
+		bone:
+			`?(has_no_parent)ModelPartData %(bone) = modelPartData.addChild("%(bone)", ModelPartBuilder.create()
+			?(has_parent)ModelPartData %(bone) = %(parent).addChild("%(bone)", ModelPartBuilder.create()
+			%(remove_n)%(cubes)
+			?(has_rotation)%(remove_n), ModelTransform.of(%(x), %(y), %(z), %(rx), %(ry), %(rz)));
+			?(has_no_rotation)%(remove_n), ModelTransform.origin(%(x), %(y), %(z)));`,
+		cube: `.uv(%(uv_x), %(uv_y)){?(has_mirror).mirrored()}.cuboid(%(x), %(y), %(z), %(dx), %(dy), %(dz), new Dilation(%(inflate))){?(has_mirror).mirrored(false)}`,
+		animation_template: 'fabric_1.21.6'
+	},
+
 	get(key, version = Project.modded_entity_version) {
 		let temp = Templates[version][key];
 		if (typeof temp === 'string') temp = temp.replace(/\t\t\t/g, '');
@@ -397,6 +436,34 @@ export const AnimationTemplates = {
 			catmullrom: 'Transformation.Interpolations.CUBIC',
 		},
 	},
+	'fabric_1.21.6': {
+		name: 'Yarn 1.21.6+',
+		file:
+			`// Save this class in your mod and generate all required imports
+			/**
+			 * Made with Blockbench %(bb_version)
+			 * Exported for Minecraft version 1.21.6 or later with Yarn mappings
+			 * @author %(author)
+			 */
+			public class %(identifier)Animation {
+				%(animations)
+			}`,
+		animation: `public static final AnimationDefinition %(name) = AnimationDefinition.Builder.create(%(length))%(looping)%(channels).build();`,
+		looping: `.looping()`,
+		channel: `.addBoneAnimation("%(name)", new Transformation(%(channel_type), %(keyframes)))`,
+		keyframe_rotation: `new Keyframe(%(time), AnimationHelper.createRotationalVector(%(x), %(y), %(z)), %(interpolation))`,
+		keyframe_position: `new Keyframe(%(time), AnimationHelper.createTranslationalVector(%(x), %(y), %(z)), %(interpolation))`,
+		keyframe_scale: `new Keyframe(%(time), AnimationHelper.createScalingVector(%(x), %(y), %(z)), %(interpolation))`,
+		channel_types: {
+			rotation: 'Transformation.Targets.ROTATE',
+			position: 'Transformation.Targets.MOVE_ORIGIN',
+			scale: 'Transformation.Targets.SCALE',
+		},
+		interpolations: {
+			linear: 'Transformation.Interpolations.LINEAR',
+			catmullrom: 'Transformation.Interpolations.CUBIC',
+		},
+	},
 
 	get(key, version = Project.modded_entity_version) {
 		let mapping = Templates.get('animation_template', version);
@@ -446,6 +513,55 @@ function convertPositionsFromLocalToGlobal(/** @type {Group} */ parent: Group | 
 			convertPositionsFromLocalToGlobal(child, newParentOrigin, seenElements)
 		}
 	})
+}
+
+// Matches the bone and cube output of the Yarn templates, exported with Flip Y Axis enabled
+function parseYarnModel(java: string): boolean {
+	// Needs to be set before adding cubes, they use it for their UV
+	let texture_size = java.match(/TexturedModelData\.of\(\w+, (\d+), (\d+)\)/);
+	if (texture_size) {
+		Project.texture_width = parseInt(texture_size[1]);
+		Project.texture_height = parseInt(texture_size[2]);
+	}
+
+	let parts: Record<string, Group> = {};
+	let cube_count = 0;
+	let part_regex = /ModelPartData (\w+) = (\w+)\.addChild\("\w+", ModelPartBuilder\.create\(\)((?:(?!\.addChild\().)*?), ModelTransform\.(?:NONE|(?:of|origin|pivot)\(([-\d.F, ]+)\))/gs;
+	let cube_regex = /\.uv\((-?\d+), (-?\d+)\)(\.mirrored\(\))?\.cuboid\(([-\d.F, ]+?)(?:, new Dilation\(([-\d.F]+)\))?\)/g;
+	for (let [, name, parent_name, cubes, transform = '0, 0, 0'] of java.matchAll(part_regex)) {
+		// Parents are declared before their children, anything else is the model root
+		let parent: Group | 'root' = parts[parent_name] ?? 'root';
+		let [x, y, z, rx = 0, ry = 0, rz = 0] = transform.split(',').map(parseFloat);
+		let origin: ArrayVector3 = [-x, -y, z];
+		origin.V3_add(parent == 'root' ? [0, 24, 0] : parent.origin);
+		let group = parts[name] = new Group({
+			name,
+			origin,
+			rotation: [-Math.radToDeg(rx), -Math.radToDeg(ry), Math.radToDeg(rz)]
+		}).addTo(parent).init();
+
+		for (let [, uv_x, uv_y, mirror, box, inflate = '0'] of cubes.matchAll(cube_regex)) {
+			let [box_x, box_y, box_z, dx, dy, dz] = box.split(',').map(parseFloat);
+			let from: ArrayVector3 = [origin[0] - box_x - dx, origin[1] - box_y - dy, origin[2] + box_z];
+			new Cube({
+				name,
+				uv_offset: [parseInt(uv_x), parseInt(uv_y)],
+				from,
+				to: [from[0] + dx, from[1] + dy, from[2] + dz],
+				origin,
+				inflate: parseFloat(inflate),
+				mirror_uv: !!mirror
+			}).addTo(group).init();
+			cube_count++;
+		}
+	}
+
+	let part_count = Object.keys(parts).length;
+	let is_yarn = java.includes('ModelPartData ');
+	if (is_yarn && (java.split('.addChild(').length-1 > part_count || java.split('.cuboid(').length-1 > cube_count)) {
+		Blockbench.showQuickMessage('Some parts of this model could not be imported', 3000);
+	}
+	return part_count > 0;
 }
 
 const codec = new Codec('modded_entity', {
@@ -992,6 +1108,11 @@ const codec = new Codec('modded_entity', {
 			// Root elements need to have 24 added to their origin y
 			convertPositionsFromLocalToGlobal(bone, [0, 24, 0])
 		})
+
+		let java = lines.join('\n');
+		if (parseYarnModel(java) && !add?.import_to_current_project) {
+			Project.modded_entity_version = /EntityModel<\w*RenderState>/.test(java) ? '1.21.6_yarn' : '1.17_yarn';
+		}
 
 		Project.geometry_name = geo_name;
 		this.dispatchEvent('parsed', {model});
