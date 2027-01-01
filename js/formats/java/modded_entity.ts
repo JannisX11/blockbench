@@ -327,6 +327,44 @@ export const Templates = {
 		animation_template: 'fabric'
 	},
 
+	'1.21.6_yarn': {
+		name: 'Fabric 1.21.6+ (Yarn)',
+		remember: false,
+		integer_size: false,
+		file:
+			`// Made with Blockbench %(bb_version)
+			// Exported for Minecraft version 1.21.6+ for Yarn
+			// Paste this class into your mod and generate all required imports
+			public class %(identifier) extends EntityModel<%(entity)RenderState> {
+				%(fields)
+				public %(identifier)(ModelPart root) {
+					super(root);
+					%(model_parts)
+				}
+				public static TexturedModelData getTexturedModelData() {
+					ModelData modelData = new ModelData();
+					ModelPartData modelPartData = modelData.getRoot();
+					%(content)
+					return TexturedModelData.of(modelData, %(texture_width), %(texture_height));
+				}
+				@Override
+				public void setAngles(%(entity)RenderState state) {
+					super.setAngles(state);
+				}
+			}`,
+		field: `private final ModelPart %(bone);`,
+		model_part: `?(has_no_parent)this.%(bone) = root.getChild("%(bone)");
+					?(has_parent)this.%(bone) = this.%(parent).getChild("%(bone)");`,
+		bone:
+			`?(has_no_parent)ModelPartData %(bone) = modelPartData.addChild("%(bone)", ModelPartBuilder.create()
+			?(has_parent)ModelPartData %(bone) = %(parent).addChild("%(bone)", ModelPartBuilder.create()
+			%(remove_n)%(cubes)
+			?(has_rotation)%(remove_n), ModelTransform.of(%(x), %(y), %(z), %(rx), %(ry), %(rz)));
+			?(has_no_rotation)%(remove_n), ModelTransform.origin(%(x), %(y), %(z)));`,
+		cube: `.uv(%(uv_x), %(uv_y)){?(has_mirror).mirrored()}.cuboid(%(x), %(y), %(z), %(dx), %(dy), %(dz), new Dilation(%(inflate))){?(has_mirror).mirrored(false)}`,
+		animation_template: 'fabric_1.21.6'
+	},
+
 	get(key, version = Project.modded_entity_version) {
 		let temp = Templates[version][key];
 		if (typeof temp === 'string') temp = temp.replace(/\t\t\t/g, '');
@@ -390,6 +428,34 @@ export const AnimationTemplates = {
 		channel_types: {
 			rotation: 'Transformation.Targets.ROTATE',
 			position: 'Transformation.Targets.TRANSLATE',
+			scale: 'Transformation.Targets.SCALE',
+		},
+		interpolations: {
+			linear: 'Transformation.Interpolations.LINEAR',
+			catmullrom: 'Transformation.Interpolations.CUBIC',
+		},
+	},
+	'fabric_1.21.6': {
+		name: 'Yarn 1.21.6+',
+		file:
+			`// Save this class in your mod and generate all required imports
+			/**
+			 * Made with Blockbench %(bb_version)
+			 * Exported for Minecraft version 1.21.6 or later with Yarn mappings
+			 * @author %(author)
+			 */
+			public class %(identifier)Animation {
+				%(animations)
+			}`,
+		animation: `public static final AnimationDefinition %(name) = AnimationDefinition.Builder.create(%(length))%(looping)%(channels).build();`,
+		looping: `.looping()`,
+		channel: `.addBoneAnimation("%(name)", new Transformation(%(channel_type), %(keyframes)))`,
+		keyframe_rotation: `new Keyframe(%(time), AnimationHelper.createRotationalVector(%(x), %(y), %(z)), %(interpolation))`,
+		keyframe_position: `new Keyframe(%(time), AnimationHelper.createTranslationalVector(%(x), %(y), %(z)), %(interpolation))`,
+		keyframe_scale: `new Keyframe(%(time), AnimationHelper.createScalingVector(%(x), %(y), %(z)), %(interpolation))`,
+		channel_types: {
+			rotation: 'Transformation.Targets.ROTATE',
+			position: 'Transformation.Targets.MOVE_ORIGIN',
 			scale: 'Transformation.Targets.SCALE',
 		},
 		interpolations: {
