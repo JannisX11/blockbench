@@ -93,6 +93,8 @@ export class Animation extends AnimationItem {
 						if (!element) element = Outliner.elements.find(element => element.constructor.animator && element.uuid == uuid);
 						if (element) {
 							animator = this.animators[uuid] = new element.constructor.animator(uuid, this, animator_blueprint.name);
+						} else if(animator_blueprint.type === 'null_object') {
+							animator = this.animators[uuid] = new NullObjectAnimator(uuid, this, animator_blueprint.name)
 						}
 						if (animator) {
 							animator.extend(animator_blueprint);
@@ -365,10 +367,10 @@ export class Animation extends AnimationItem {
 		if (!this.animators[uuid]) {
 			let match;
 			for (let uuid2 in this.animators) {
-				if (node instanceof Group == false) break;
+				if (node instanceof Group == false && node instanceof NullObject == false) break;
 				let animator = this.animators[uuid2];
 				if (
-					animator instanceof BoneAnimator && animator.type == 'bone' &&
+					animator instanceof BoneAnimator && (animator.type == 'bone' || animator.type == 'null_object') &&
 					animator._name && animator._name.toLowerCase() === node.name.toLowerCase() &&
 					!animator.group
 				) {
