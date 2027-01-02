@@ -1294,7 +1294,7 @@ var codec = new Codec('bedrock', {
 			setupProject(is_block ? block_format : entity_format);
 		}
 
-		if (file.path && isApp && this.remember && !file.no_file ) {
+		if (file.path && this.remember && !file.no_file ) {
 			var name = pathToName(file.path, true);
 			Project.name = pathToName(name, false);
 			Project.export_path = file.path;

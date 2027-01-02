@@ -15,6 +15,7 @@ export namespace Filesystem {
 		path: string
 		content?: string | ArrayBuffer
 		browser_file?: File
+		file_system_handle?: FileSystemFileHandle
 		no_file?: boolean
 	}
 
@@ -68,6 +69,9 @@ export namespace Filesystem {
 		/**
 		 */
 	}
+	export function useFileSystemAPI() {
+		return !isApp && settings.use_file_system_api.value == true;
+	}
 	/**
 	 * Opens a file picker dialog to import one or multiple files into Blockbench
 	 * @param options Import options
@@ -108,6 +112,39 @@ export namespace Filesystem {
 				StateMemory.save('dialog_paths')
 			}
 			readFile(fileNames, options, callback)
+
+		} else if (useFileSystemAPI() && 'showOpenFilePicker' in window) {
+			let type = {
+				description: options.type ? options.type : options.extensions[0],
+				accept: {
+				},
+			}
+			const MIME_TYPES = {
+				json: 'application/json',
+				bbmodel: 'model/vnd.blockbench.bbmodel',
+				'image/*': 'image/*',
+				'png': 'image/*',
+				ogg: 'audio/*',
+				wav: 'audio/*',
+				mp3: 'audio/*',
+			}
+			for (let extension of options.extensions) {
+				let key = MIME_TYPES[extension];
+				if (options.readtype == 'image') key ??= 'image/*';
+				key ??= 'text/plain';
+				type.accept[key] ??= [];
+				type.accept[key].push('.' + extension);
+			}
+			// @ts-expect-error
+			window.showOpenFilePicker({
+				types: [type],
+				excludeAcceptAllOption: true,
+				multiple: options.multiple
+			}).then((files: FileSystemFileHandle[]) => {
+				readFile(files, options, callback);
+			})
+
+
 		} else {
 			let isIOS =  ['iPad Simulator', 'iPhone Simulator', 'iPod Simulator', 'iPad', 'iPhone', 'iPod'].includes(navigator.platform) ||
 				(navigator.userAgent.includes("Mac") && "ontouchend" in document);
@@ -155,14 +192,14 @@ export namespace Filesystem {
 	}
 	
 	// MARK: Read
-	export function readFile(files: string[] | File[], options: ReadOptions = {}, callback?: (files: FileResult[]) => void) {
+	export async function readFile(files: string[] | File[] | FileSystemFileHandle[], options: ReadOptions = {}, callback?: (files: FileResult[]) => void) {
 		if (files == undefined) return false;
 		if (typeof files == 'string') files = [files];
 
 		let results: FileResult[] = [];
 		let result_count = 0;
 		let errant = false;
-		if (isApp && files instanceof FileList == false) {
+		if (isApp && !(files instanceof FileList || files[0] instanceof FileSystemFileHandle)) {
 			if (options.readtype == 'none') {
 				let results = files.map(file => {
 					return {
@@ -236,17 +273,29 @@ export namespace Filesystem {
 				}
 			});
 		} else {
+			let files_to_handles = new Map<File, FileSystemFileHandle>();
+			if (files[0] instanceof FileSystemFileHandle) {
+				let handles = files as FileSystemFileHandle[];
+				files = await Promise.all(handles.map(async (handle) => {
+					let file = await handle.getFile();
+					files_to_handles.set(file, handle);
+					return file;
+				}));
+			}
+
 			let i = 0;
 			for (let file of (files as File[])) {
 				let reader = new FileReader()
 				let local_i = i;
 				reader.onloadend = function() {
 					let result = reader.result;
+					let file_system_handle = files_to_handles.get(file);
 					results[local_i] = {
 						name,
-						path: name,
+						path: file.webkitRelativePath || name,
 						content: result,
-						browser_file: file
+						browser_file: file,
+						file_system_handle
 					}
 					result_count++;
 					if (result_count === files.length) {

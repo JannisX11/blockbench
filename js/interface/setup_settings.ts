@@ -21,7 +21,7 @@ function setupSettings() {
 	Settings.addCategory('grid', {icon: 'grid_4x4'});
 	Settings.addCategory('minecraft', {icon: 'icon-format_bedrock_block'});
 	Settings.addCategory('dialogs', {icon: 'web_asset'});
-	Settings.addCategory('application', {icon: 'box'});
+	if (!isApp) Settings.addCategory('application', {icon: 'box',});
 	Settings.addCategory('export', {icon: 'file_save'});
 	
 	// MARK: General
@@ -33,6 +33,7 @@ function setupSettings() {
 		updateStreamerModeNotification();
 	}});
 	new Setting('classroom_mode', {value: false, requires_restart: true});
+	new Setting('use_file_system_api', {value: false});
 	new Setting('cdn_mirror', {value: false});
 	new Setting('recovery_save_interval', {value: 30, type: 'number', min: 0, onChange() {
 		clearTimeout(AutoBackup.loop_timeout);

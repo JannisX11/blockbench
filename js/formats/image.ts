@@ -20,10 +20,11 @@ let codec = new Codec('image', {
 		}
 		setupProject(Formats.image);
 
+		Project.export_path = path;
+
 		if (path && isApp && !files[0].no_file ) {
 			var name = pathToName(path, true);
 			Project.name = pathToName(name, false);
-			Project.export_path = path;
 
 			addRecentProject({
 				name,

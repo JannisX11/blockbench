@@ -114,9 +114,9 @@ var codec = new Codec('project', {
 		setupProject(Formats[model.meta.model_format] || Formats.free);
 		var name = pathToName(file.path, true);
 		Project.name = pathToName(name, false);
+		Project.save_path = file.path;
 		if (file.path && isApp && !file.no_file ) {
 			let project = Project;
-			Project.save_path = file.path;
 			addRecentProject({
 				name,
 				path: file.path,

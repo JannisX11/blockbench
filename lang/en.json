@@ -1087,6 +1087,8 @@
 	"settings.streamer_mode.desc": "Hides sensitive information like recent models",
 	"settings.classroom_mode": "Classroom Mode",
 	"settings.classroom_mode.desc": "Restricts functionality such as installing plugins and removes links to social media",
+	"settings.use_file_system_api": "Use File System API",
+	"settings.use_file_system_api.desc": "Use the File System API if supported by your browser. This supports saving changes directly to the files you opened. But it does not work in some directories such as AppData.",
 	"settings.cdn_mirror": "Use CDN Mirror",
 	"settings.cdn_mirror.desc": "Use the mirror CDN to download plugins. The mirror receives updates faster and works in some regions where the default does not work.",
 	"settings.recovery_save_interval": "Recovery Point Save Interval",
