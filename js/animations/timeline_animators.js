@@ -429,6 +429,8 @@ export class BoneAnimator extends GeneralAnimator {
 		let after_time = 0;
 		let result = false;
 		let epsilon = 1/1200;
+		// Looping can put the playhead a fraction below an exact Bedrock transition.
+		let transition_epsilon = 1e-8;
 		let use_quaternions = false;
 		if (channel == 'rotation') {
 			use_quaternions = Format.per_animator_rotation_interpolation ? this.quaternion_interpolation : Format.quaternion_interpolation;
@@ -480,7 +482,9 @@ export class BoneAnimator extends GeneralAnimator {
 		if (before && Math.epsilon(before_time, time, epsilon)) {
 			result = before
 		} else if (after && Math.epsilon(after_time, time, epsilon)) {
-			result = after
+			// Bedrock steps must hold until the transition, even inside the snapping tolerance.
+			let hold_step = Format == Formats.bedrock && after_time - time > transition_epsilon && before?.interpolation == Keyframe.interpolation.step;
+			result = hold_step ? before : after;
 		} else if (before && before.interpolation == Keyframe.interpolation.step) {
 			result = before
 		} else if (before && !after) {
@@ -565,7 +569,11 @@ export class BoneAnimator extends GeneralAnimator {
 		if (result && result instanceof Keyframe) {
 			let keyframe = result
 			let method = allow_expression ? 'get' : 'calc'
-			let dp_index = (keyframe.time > time || Math.epsilon(keyframe.time, time, epsilon)) ? 0 : keyframe.data_points.length - 1;
+			// Bedrock uses the post value starting at the keyframe itself.
+			let use_pre = Format == Formats.bedrock
+				? keyframe.time - time > transition_epsilon
+				: keyframe.time > time || Math.epsilon(keyframe.time, time, epsilon);
+			let dp_index = use_pre ? 0 : keyframe.data_points.length - 1;
 
 			if (use_quaternions) {
 				let quat = keyframe.getFixed(dp_index, true);

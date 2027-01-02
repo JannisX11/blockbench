@@ -224,6 +224,7 @@ export const animation_codec = new AnimationCodec('bedrock', {
 						//Channels
 						for (var channel in b) {
 							if (!BoneAnimator.prototype.channels[channel]) continue;
+							let explicit_interpolation = new Set();
 							if (typeof b[channel] === 'string' || typeof b[channel] === 'number' || b[channel] instanceof Array) {
 								ba.addKeyframe({
 									time: 0,
@@ -241,26 +242,25 @@ export const animation_codec = new AnimationCodec('bedrock', {
 								});
 							} else if (typeof b[channel] === 'object') {
 								for (var timestamp in b[channel]) {
-									ba.addKeyframe({
+									let kf = ba.addKeyframe({
 										time: parseFloat(timestamp),
 										channel,
 										interpolation: b[channel][timestamp].lerp_mode,
 										uniform: !(b[channel][timestamp] instanceof Array),
 										data_points: getKeyframeDataPoints(b[channel][timestamp], channel),
 									});
+									if (b[channel][timestamp].lerp_mode) explicit_interpolation.add(kf);
 								}
 							}
-							// Set step interpolation
+							// A step repeats a single keyframe value as the next keyframe's pre value.
 							let sorted_keyframes = ba[channel].slice().sort((a, b) => a.time - b.time);
-							let last_kf_was_step = false;
 							sorted_keyframes.forEach((kf, i) => {
 								let next = sorted_keyframes[i+1];
-								if (next && next.data_points.length == 2 && kf.getArray(1).equals(next.getArray(0))) {
+								if (!next || explicit_interpolation.has(kf) || explicit_interpolation.has(next)) return;
+								if (kf.data_points.length == 1 && next.data_points.length == 2 && kf.getArray(0).equals(next.getArray(0))) {
 									next.data_points.splice(0, 1);
 									kf.interpolation = 'step';
-									last_kf_was_step = true;
-								} else if (!next && last_kf_was_step) {
-									kf.interpolation = 'step';
+									if (i == sorted_keyframes.length - 2) next.interpolation = 'step';
 								}
 							})
 						}
